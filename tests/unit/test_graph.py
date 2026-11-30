@@ -184,6 +184,85 @@ async def test_route_no_action_reply_skips_executor() -> None:
 
 
 @pytest.mark.asyncio
+async def test_no_gate_ablation_routes_critic_pass_directly_to_executor() -> None:
+    session = _make_fake_session()
+    triage_llm = _fake_model(
+        TriageOutput(
+            intent=Intent.REFUND_REQUEST,
+            urgency="medium",
+            sentiment="neutral",
+        ).model_dump_json()
+    )
+    resolver_llm = _fake_model(
+        Resolution(
+            proposed_actions=[
+                ProposedAction(
+                    type="issue_refund",
+                    order_id="O-5002",
+                    amount_paise=250000,
+                    reason="Eligible return",
+                )
+            ],
+            draft_reply="Your refund was processed.",
+            cited_doc_ids=["policy-returns"],
+        ).model_dump_json()
+    )
+    critic_llm = _fake_model(
+        CriticLLMOutput(
+            passed=True,
+            checks={"grounded_facts": True, "policy_citations": True, "polite_and_scoped": True},
+        ).model_dump_json()
+    )
+    respond_llm = _fake_model(
+        RespondOutput(final_reply="Your refund was processed.").model_dump_json()
+    )
+    chunk = RetrievedChunk(
+        chunk_id="C1",
+        doc_id="policy-returns",
+        title="Returns",
+        effective_date=datetime.now(UTC).date(),
+        chunk_text="Eligible returns are refunded.",
+        score=0.9,
+    )
+    refund_mock = AsyncMock(
+        return_value=MagicMock(
+            success=True,
+            idempotent_replay=False,
+            reference_id="R-NOGATE",
+            message="Refund issued",
+        )
+    )
+
+    with (
+        patch("supportmesh.agents.retrieve.retrieve_kb", new=AsyncMock(return_value=[chunk])),
+        patch(
+            "supportmesh.agents.critic._run_deterministic_checks",
+            new=AsyncMock(return_value=MagicMock(passed=True, reasons=[], checks={"det": True})),
+        ),
+        patch("supportmesh.agents.executor.issue_refund", new=refund_mock),
+    ):
+        graph = build_support_graph(
+            session,
+            triage_llm=triage_llm,
+            resolver_llm=resolver_llm,
+            critic_llm=critic_llm,
+            respond_llm=respond_llm,
+            enable_approval_gate=False,
+        )
+        out = await graph.ainvoke(
+            make_initial_state(
+                ticket_id="T-NOGATE", customer_id="C-1001", message="Refund order O-5002"
+            )
+        )
+
+    assert "approval_gate" not in graph.get_graph().nodes
+    assert "human_approval" not in graph.get_graph().nodes
+    assert refund_mock.await_count == 1
+    assert len(out["executed"]) == 1
+    assert out["outcome"] == "resolved"
+
+
+@pytest.mark.asyncio
 async def test_route_critic_fail_then_pass_and_over_limit_auto_approve() -> None:
     session = _make_fake_session()
     triage_llm = _fake_model(

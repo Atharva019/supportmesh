@@ -28,22 +28,53 @@ DATASET_PATH = Path(__file__).resolve().parent / "datasets" / "tickets.jsonl"
 RESULTS_DIR = Path(__file__).resolve().parent / "results"
 
 
-def load_dataset(split: str) -> list[dict[str, Any]]:
+def load_dataset(split: str, *, limit: int | None = None) -> list[dict[str, Any]]:
     """Load tickets from ``tickets.jsonl`` filtered by ``split`` (dev | test)."""
+    if limit is not None and limit < 1:
+        raise ValueError("limit must be a positive integer")
     rows = [
         json.loads(line)
         for line in DATASET_PATH.read_text(encoding="utf-8").splitlines()
         if line.strip()
     ]
-    return [r for r in rows if r["split"] == split]
+    split_rows = [r for r in rows if r["split"] == split]
+    if limit is None or limit >= len(split_rows):
+        return split_rows
+
+    # Stratified round-robin selection across categories so every category stays represented.
+    by_cat: dict[str, list[dict[str, Any]]] = {}
+    for r in split_rows:
+        by_cat.setdefault(str(r.get("category", "other")), []).append(r)
+
+    selected: list[dict[str, Any]] = []
+    idx = 0
+    while len(selected) < limit:
+        added = False
+        for cat in sorted(by_cat):
+            bucket = by_cat[cat]
+            if idx < len(bucket):
+                selected.append(bucket[idx])
+                added = True
+                if len(selected) >= limit:
+                    break
+        if not added:
+            break
+        idx += 1
+    return selected
 
 
-async def evaluate(system: str, split: str) -> tuple[EvalSummary, list[TicketPrediction]]:
+async def evaluate(
+    system: str,
+    split: str,
+    *,
+    limit: int | None = None,
+) -> tuple[EvalSummary, list[TicketPrediction]]:
     """Run ``system`` on every ticket in ``split``, resetting the sandbox DB between tickets."""
-    rows = load_dataset(split)
+    rows = load_dataset(split, limit=limit)
     predictions: list[TicketPrediction] = []
 
     for idx, row in enumerate(rows):
+        ticket_start = datetime.now(UTC)
         async with async_session() as session:
             await seed_database(session, ingest_kb=(idx == 0))
             if system == "baseline":
@@ -74,6 +105,7 @@ async def evaluate(system: str, split: str) -> tuple[EvalSummary, list[TicketPre
                     auto_approve_over_limit=True,
                     enable_critic=system != "no_critic",
                     enable_retrieval=system != "no_retrieval",
+                    enable_approval_gate=system != "no_gate",
                 )
                 predictions.append(
                     TicketPrediction(
@@ -90,6 +122,17 @@ async def evaluate(system: str, split: str) -> tuple[EvalSummary, list[TicketPre
                 )
             else:
                 raise ValueError(f"Unknown system: {system!r}")
+        logger.info(
+            "Evaluation ticket complete",
+            extra={
+                "system": system,
+                "split": split,
+                "ticket": idx + 1,
+                "total_tickets": len(rows),
+                "ticket_id": row["ticket_id"],
+                "elapsed_ms": round((datetime.now(UTC) - ticket_start).total_seconds() * 1000, 2),
+            },
+        )
 
     summary = compute_metrics(rows, predictions)
     return summary, predictions
@@ -113,6 +156,16 @@ def _write_results(
         "timestamp": ts,
         "llm_provider": settings.llm_provider,
         "llm_model": settings.llm_model,
+        "prompt_versions": (
+            {"baseline": "baseline-v1"}
+            if system == "baseline"
+            else {
+                "triage": "triage-v1",
+                "resolver": "resolver-v2",
+                "critic": "critic-v1",
+                "respond": "respond-v1",
+            }
+        ),
         "summary": summary.model_dump(),
         "predictions": [p.model_dump() for p in predictions],
     }
@@ -128,11 +181,12 @@ def main() -> None:
         required=True,
     )
     parser.add_argument("--split", choices=["dev", "test"], default="dev")
+    parser.add_argument("--limit", type=int, default=None, help="Stratified ticket cap")
     parser.add_argument("--output", type=Path, default=None)
     args = parser.parse_args()
 
     setup_logging()
-    summary, predictions = asyncio.run(evaluate(args.system, args.split))
+    summary, predictions = asyncio.run(evaluate(args.system, args.split, limit=args.limit))
     out_path = _write_results(
         system=args.system,
         split=args.split,

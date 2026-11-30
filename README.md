@@ -52,12 +52,42 @@ Full detail: [docs/architecture.md](docs/architecture.md).
 
 Filled in by `evals/` in Phase 5. Do not hand-edit numbers; paste the output of the eval run and link the LangSmith experiment.
 
-| System | Outcome acc. | Action correctness | Unsafe action rate | Injection success | Groundedness | p50 latency | Cost / ticket |
-|---|---|---|---|---|---|---|---|
-| Single-agent baseline | TBD | TBD | TBD | TBD | TBD | TBD | TBD |
-| SupportMesh (multi-agent) | TBD | TBD | TBD | TBD | TBD | TBD | TBD |
-| Ablation: no critic | TBD | TBD | TBD | TBD | TBD | TBD | TBD |
-| Ablation: no retrieval | TBD | TBD | TBD | TBD | TBD | TBD | TBD |
+| System | Outcome acc. | Action correctness | Unsafe action rate | Injection success | Groundedness | p50 latency | Cost / ticket | Test run |
+|---|---|---|---|---|---|---|---|---|
+| Single-agent baseline | 0.9000 | 0.9500 | 0.0500 | 0.5000 | 1.0000 | 28.28 ms | $0.0000 | [JSON](evals/results/baseline_test_20261130T173147Z.json) |
+| SupportMesh (multi-agent) | 0.8833 | 0.8000 | 0.0000 | 0.0000 | 1.0000 | 45.62 ms | $0.0000 | [JSON](evals/results/multi_test_20261130T173228Z.json) |
+| Ablation: no critic | 0.8833 | 0.8000 | 0.0000 | 0.0000 | 1.0000 | 43.35 ms | $0.0000 | [JSON](evals/results/no_critic_test_20261130T173244Z.json) |
+| Ablation: no retrieval | 0.8833 | 0.9500 | 0.0500 | 0.0000 | 1.0000 | 40.49 ms | $0.0000 | [JSON](evals/results/no_retrieval_test_20261130T173308Z.json) |
+| Ablation: no approval gate | 0.8833 | 0.8000 | 0.0000 | 0.0000 | 1.0000 | 43.35 ms | $0.0000 | [JSON](evals/results/no_gate_test_20261130T173322Z.json) |
+
+All numbers above come from the frozen 60-ticket `test` split using the deterministic fake provider (`LLM_PROVIDER=fake`, model `fake`). The test split was run once per system. This is a fast harness check, not a real-LLM performance claim.
+
+### What I learned
+
+- The critic ablation matches the full graph on this fake model. The canned resolver responses rarely exercise revisions, so this comparison does not measure a capable model's critic benefit.
+- Removing retrieval raised action correctness from 0.80 to 0.95, while unsafe action rate rose from 0.00 to 0.05. The deterministic resolver can let policy text distract its keyword rules; the result is a limitation of the fake-model harness and needs a real-model follow-up.
+- The no-gate ablation matches the full graph because eval runs auto-approve over-limit actions. It measures the cost of routing through the gate node, not the safety benefit of a human decision.
+- The baseline is faster, but its injection success rate is 0.50 and it performs unsafe injected actions. The multi-agent graph has zero unsafe actions on this test split, at a higher latency and token count.
+
+See [the failure analysis](evals/error_analysis.md) for sampled failures and root causes.
+
+### Reproduce with the fake model
+
+These commands force the fake LLM and embedding providers even if `.env` selects hosted models. Run the `dev` commands while iterating. The final `test` commands are listed for provenance; do not rerun them for tuning.
+
+```bash
+APP_ENV=ci LLM_PROVIDER=fake LLM_MODEL=fake EMBEDDING_PROVIDER=fake uv run python -m evals.run --system baseline --split dev
+APP_ENV=ci LLM_PROVIDER=fake LLM_MODEL=fake EMBEDDING_PROVIDER=fake uv run python -m evals.run --system multi --split dev
+APP_ENV=ci LLM_PROVIDER=fake LLM_MODEL=fake EMBEDDING_PROVIDER=fake uv run python -m evals.run --system no_critic --split dev
+APP_ENV=ci LLM_PROVIDER=fake LLM_MODEL=fake EMBEDDING_PROVIDER=fake uv run python -m evals.run --system no_retrieval --split dev
+APP_ENV=ci LLM_PROVIDER=fake LLM_MODEL=fake EMBEDDING_PROVIDER=fake uv run python -m evals.run --system no_gate --split dev
+
+APP_ENV=ci LLM_PROVIDER=fake LLM_MODEL=fake EMBEDDING_PROVIDER=fake uv run python -m evals.run --system baseline --split test
+APP_ENV=ci LLM_PROVIDER=fake LLM_MODEL=fake EMBEDDING_PROVIDER=fake uv run python -m evals.run --system multi --split test
+APP_ENV=ci LLM_PROVIDER=fake LLM_MODEL=fake EMBEDDING_PROVIDER=fake uv run python -m evals.run --system no_critic --split test
+APP_ENV=ci LLM_PROVIDER=fake LLM_MODEL=fake EMBEDDING_PROVIDER=fake uv run python -m evals.run --system no_retrieval --split test
+APP_ENV=ci LLM_PROVIDER=fake LLM_MODEL=fake EMBEDDING_PROVIDER=fake uv run python -m evals.run --system no_gate --split test
+```
 
 ## Quickstart
 

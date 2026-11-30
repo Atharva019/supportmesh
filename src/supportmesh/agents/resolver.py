@@ -249,7 +249,7 @@ def make_resolver_node(
             model_name=llm.model_name,
         )
 
-    system_prompt = load_prompt("resolver_v1.txt")
+    system_prompt = load_prompt("resolver_v2.txt")
 
     async def resolver_node(state: TicketState) -> dict[str, Any]:
         start = time.perf_counter()
@@ -339,7 +339,9 @@ def make_resolver_node(
                 messages.append(ai_msg)
                 t_calls = getattr(ai_msg, "tool_calls", None) or []
                 if not t_calls:
-                    last_ai_content = extract_text_content(ai_msg.content) if ai_msg.content else None
+                    last_ai_content = (
+                        extract_text_content(ai_msg.content) if ai_msg.content else None
+                    )
                     break
 
                 for tc in t_calls:

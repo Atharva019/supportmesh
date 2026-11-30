@@ -37,6 +37,20 @@ def test_fake_model_bind_tools_and_structured_output() -> None:
     assert out.score == 5
 
 
+@pytest.mark.asyncio
+async def test_fake_model_async_structured_output() -> None:
+    def _responder(_msgs: list, _tools: list) -> AIMessage:
+        return AIMessage(content='{"intent": "order_status", "score": 7}')
+
+    model = get_chat_model(provider="fake", model="fake", fake_responder=_responder)
+    structured = model.with_structured_output(_SampleOutput)
+    result = await structured.ainvoke([HumanMessage(content="async test")])
+
+    assert isinstance(result, _SampleOutput)
+    assert result.intent == "order_status"
+    assert result.score == 7
+
+
 def test_unsupported_provider_raises() -> None:
     with pytest.raises(ValueError, match="Unsupported LLM provider"):
         get_chat_model(provider="unknown_provider", model="some-model")

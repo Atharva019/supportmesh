@@ -297,6 +297,10 @@ def make_critic_node(
                     "cited_doc_ids": resolution.cited_doc_ids,
                     "proposed_actions": [a.model_dump() for a in resolution.proposed_actions],
                     "retrieved_doc_ids": [c.doc_id for c in state.get("retrieved", [])],
+                    "retrieved_docs": [
+                        {"doc_id": c.doc_id, "text": c.chunk_text}
+                        for c in state.get("retrieved", [])
+                    ],
                     "evidence_text": evidence_text,
                 }
             )

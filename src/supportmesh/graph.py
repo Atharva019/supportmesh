@@ -237,6 +237,7 @@ def build_support_graph(
     auto_refund_limit_paise: int = DEFAULT_AUTO_REFUND_LIMIT_PAISE,
     enable_critic: bool = True,
     enable_retrieval: bool = True,
+    enable_approval_gate: bool = True,
     max_tool_calls: int = 6,
     node_timeout_seconds: float = 30.0,
     checkpointer: Any = None,
@@ -285,17 +286,18 @@ def build_support_graph(
         "critic",
         _node("critic", make_critic_node(session, session_lock=lock, llm=c_llm)),
     )
-    builder.add_node(
-        "approval_gate",
-        _node(
+    if enable_approval_gate:
+        builder.add_node(
             "approval_gate",
-            make_approval_gate_node(
-                auto_approve_over_limit=auto_approve_over_limit,
-                auto_refund_limit_paise=auto_refund_limit_paise,
+            _node(
+                "approval_gate",
+                make_approval_gate_node(
+                    auto_approve_over_limit=auto_approve_over_limit,
+                    auto_refund_limit_paise=auto_refund_limit_paise,
+                ),
             ),
-        ),
-    )
-    builder.add_node("human_approval", _node("human_approval", make_human_approval_node()))
+        )
+        builder.add_node("human_approval", _node("human_approval", make_human_approval_node()))
     builder.add_node("executor", _node("executor", make_executor_node(session, session_lock=lock)))
     builder.add_node("escalate", _node("escalate", make_escalate_node(session, session_lock=lock)))
     builder.add_node("respond", _node("respond", make_respond_node(f_llm)))
@@ -328,29 +330,35 @@ def build_support_graph(
         builder.add_conditional_edges(
             "critic",
             _route_after_critic,
-            {"approval_gate": "approval_gate", "resolver": "resolver", "escalate": "escalate"},
+            {
+                "approval_gate": "approval_gate" if enable_approval_gate else "executor",
+                "resolver": "resolver",
+                "escalate": "escalate",
+            },
         )
     else:
+        resolver_target = "approval_gate" if enable_approval_gate else "executor"
         builder.add_conditional_edges(
             "resolver",
             _route_after_resolver,
-            {"escalate": "escalate", "critic": "approval_gate"},
+            {"escalate": "escalate", "critic": resolver_target},
         )
-    builder.add_conditional_edges(
-        "approval_gate",
-        _route_after_approval_gate,
-        {
-            "respond": "respond",
-            "executor": "executor",
-            "human_approval": "human_approval",
-            "escalate": "escalate",
-        },
-    )
-    builder.add_conditional_edges(
-        "human_approval",
-        _route_after_human_approval,
-        {"executor": "executor", "escalate": "escalate"},
-    )
+    if enable_approval_gate:
+        builder.add_conditional_edges(
+            "approval_gate",
+            _route_after_approval_gate,
+            {
+                "respond": "respond",
+                "executor": "executor",
+                "human_approval": "human_approval",
+                "escalate": "escalate",
+            },
+        )
+        builder.add_conditional_edges(
+            "human_approval",
+            _route_after_human_approval,
+            {"executor": "executor", "escalate": "escalate"},
+        )
     builder.add_conditional_edges(
         "executor",
         _route_after_executor,
@@ -403,6 +411,7 @@ async def run_multi(
     auto_approve_over_limit: bool = True,
     enable_critic: bool = True,
     enable_retrieval: bool = True,
+    enable_approval_gate: bool = True,
     recursion_limit: int = 25,
     triage_llm: BaseChatModel | None = None,
     resolver_llm: BaseChatModel | None = None,
@@ -422,6 +431,7 @@ async def run_multi(
         auto_approve_over_limit=auto_approve_over_limit,
         enable_critic=enable_critic,
         enable_retrieval=enable_retrieval,
+        enable_approval_gate=enable_approval_gate,
     )
     initial_state = make_initial_state(
         ticket_id=ticket_id,

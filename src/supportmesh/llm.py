@@ -9,6 +9,7 @@ Supports:
 
 from __future__ import annotations
 
+import time
 from collections.abc import Callable, Sequence
 from typing import Any
 
@@ -18,7 +19,7 @@ from langchain_core.messages import AIMessage, BaseMessage
 from langchain_core.outputs import ChatGeneration, ChatResult
 from langchain_core.runnables import Runnable, RunnableLambda
 from langchain_core.tools import BaseTool
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, PrivateAttr
 
 from supportmesh.config import Settings, get_settings
 from supportmesh.observability import get_logger
@@ -75,6 +76,16 @@ class FakeToolCallingChatModel(BaseChatModel):
             )
         return ChatResult(generations=[ChatGeneration(message=ai_msg)])
 
+    async def _agenerate(
+        self,
+        messages: list[BaseMessage],
+        stop: list[str] | None = None,
+        run_manager: Any = None,
+        **kwargs: Any,
+    ) -> ChatResult:
+        """Generate synchronously in-process; the fake responder performs no IO."""
+        return self._generate(messages, stop=stop, run_manager=run_manager, **kwargs)
+
     def bind_tools(
         self,
         tools: Sequence[dict[str, Any] | type[BaseModel] | Callable[..., Any] | BaseTool],
@@ -114,7 +125,16 @@ class FakeToolCallingChatModel(BaseChatModel):
                 return {"raw": result, "parsed": parsed} if include_raw else parsed
             return result
 
-        return RunnableLambda(_invoke)
+        async def _ainvoke(input_val: Any) -> Any:
+            messages = input_val if isinstance(input_val, list) else [input_val]
+            result = await self.ainvoke(messages)
+            if isinstance(schema, type) and issubclass(schema, BaseModel):
+                content = result.content if isinstance(result.content, str) else "{}"
+                parsed = schema.model_validate_json(content)
+                return {"raw": result, "parsed": parsed} if include_raw else parsed
+            return result
+
+        return RunnableLambda(_invoke, afunc=_ainvoke)
 
 
 class FallbackChatModel(BaseChatModel):
@@ -122,6 +142,8 @@ class FallbackChatModel(BaseChatModel):
 
     primary: BaseChatModel
     fallback: BaseChatModel
+    cooldown_seconds: float = 30.0
+    _cooldown_until: float = PrivateAttr(default=0.0)
 
     @property
     def _llm_type(self) -> str:
@@ -134,9 +156,12 @@ class FallbackChatModel(BaseChatModel):
         run_manager: Any = None,
         **kwargs: Any,
     ) -> ChatResult:
+        if time.monotonic() < self._cooldown_until:
+            return self.fallback._generate(messages, stop=stop, run_manager=run_manager, **kwargs)
         try:
             return self.primary._generate(messages, stop=stop, run_manager=run_manager, **kwargs)
         except Exception as exc:
+            self._cooldown_until = time.monotonic() + self.cooldown_seconds
             logger.warning(
                 "Primary LLM failed; falling back to secondary model",
                 extra={"error_type": type(exc).__name__},
@@ -150,11 +175,16 @@ class FallbackChatModel(BaseChatModel):
         run_manager: Any = None,
         **kwargs: Any,
     ) -> ChatResult:
+        if time.monotonic() < self._cooldown_until:
+            return await self.fallback._agenerate(
+                messages, stop=stop, run_manager=run_manager, **kwargs
+            )
         try:
             return await self.primary._agenerate(
                 messages, stop=stop, run_manager=run_manager, **kwargs
             )
         except Exception as exc:
+            self._cooldown_until = time.monotonic() + self.cooldown_seconds
             logger.warning(
                 "Primary LLM failed asynchronously; falling back to secondary model",
                 extra={"error_type": type(exc).__name__},
@@ -213,6 +243,7 @@ def _build_single_chat_model(
             temperature=temperature,
             timeout=timeout,
             max_retries=max_retries,
+            reasoning=False,
         )
 
     if chosen_provider in SUPPORTED_HOSTED_PROVIDERS:

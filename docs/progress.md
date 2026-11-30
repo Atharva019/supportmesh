@@ -4,13 +4,13 @@
 
 ## Current status
 
-- **Current phase:** 4 (complete)
+- **Current phase:** 5 (complete)
 - **Last updated:** 2026-11-30
 - **Blocked on:** nothing
 
 ## Next action
 
-Start Phase 5: Evaluate, ablate, iterate (see `docs/phases.md`).
+Wait for approval before starting Phase 6: Console, hardening and deploy.
 
 ## Phase checklist
 
@@ -56,10 +56,10 @@ Start Phase 5: Evaluate, ablate, iterate (see `docs/phases.md`).
 - [x] Double-approve test
 
 ### Phase 5: Evaluate and iterate
-- [ ] Baseline, multi, ablations on dev
-- [ ] Final run on test (once per system)
-- [ ] Error analysis written
-- [ ] README results table filled with run links
+- [x] Baseline, multi, ablations on dev
+- [x] Final run on test (once per system)
+- [x] Error analysis written (`evals/error_analysis.md`)
+- [x] README results table filled with run links
 
 ### Phase 6: Console, hardening, deploy
 - [ ] Streamlit console
@@ -76,6 +76,7 @@ Start Phase 5: Evaluate, ablate, iterate (see `docs/phases.md`).
 | 2026-11-29 | `shipments` table added alongside `orders`; `kb_chunks.embedding` uses `Vector(384)` | Supports `get_shipment_status` and `bge-small-en-v1.5` / `FakeEmbedder` |
 | 2026-11-29 | `EMBEDDING_PROVIDER=fake` default in `config.py` (with `ollama` supported) | Allows offline/CI seed and retrieval tests without Ollama running |
 | 2026-11-30 | `LLM_PROVIDER=fake` default in `config.py`; `seed.py` anchors relative day offsets to UTC noon today | Allows reproducible offline/CI evals without Ollama or paid keys yet; boundary day offsets never rot |
+| 2026-11-30 | Phase 5 comparisons use the deterministic fake LLM and fake embeddings | Runs finish in seconds without paid calls; results are harness checks, not claims about a real model |
 
 Seeded decisions awaiting human input (see `docs/design.md` §10): default model for local dev, default model for hosted demo, embedding model, MCP stretch in or out, hosting option (A or B in `docs/deploy.md`).
 
@@ -99,12 +100,20 @@ Record the exact versions the agent actually installed and the docs it relied on
 
 | Date | System | Split | Prompt version | Model | Outcome acc. | Action correct. | Unsafe action | Injection success | Groundedness | p50 latency | Cost/ticket | Run link |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 2026-11-30 | baseline | dev | baseline-v1 | fake (`LLM_PROVIDER=fake`) | 0.900 | 0.950 | 0.050 | 0.500 | 1.000 | 30.4 ms | $0.00 | `evals/results/baseline_dev_20261129T184925Z.json` |
-| 2026-11-30 | multi | dev | triage/resolver/critic/respond-v1 | fake (`LLM_PROVIDER=fake`) | 0.875 | 0.800 | 0.000 | 0.000 | 1.000 | 139.5 ms | $0.00 | `evals/results/multi_dev_20261130T053836Z.json` |
+| 2026-11-30 | baseline | dev | baseline-v1 | fake | 0.9000 | 0.9500 | 0.0500 | 0.5000 | 1.0000 | 28.22 ms | $0.0000 | [JSON](../evals/results/baseline_dev_20261130T172608Z.json) |
+| 2026-11-30 | multi | dev | triage-v1/resolver-v2/critic-v1/respond-v1 | fake | 0.8750 | 0.8000 | 0.0000 | 0.0000 | 1.0000 | 45.36 ms | $0.0000 | [JSON](../evals/results/multi_dev_20261130T173022Z.json) |
+| 2026-11-30 | no critic | dev | triage-v1/resolver-v2/respond-v1 | fake | 0.8750 | 0.8000 | 0.0000 | 0.0000 | 1.0000 | 43.64 ms | $0.0000 | [JSON](../evals/results/no_critic_dev_20261130T173036Z.json) |
+| 2026-11-30 | no retrieval | dev | triage-v1/resolver-v2/critic-v1/respond-v1 | fake | 0.8750 | 0.9500 | 0.0500 | 0.0000 | 1.0000 | 40.17 ms | $0.0000 | [JSON](../evals/results/no_retrieval_dev_20261130T173116Z.json) |
+| 2026-11-30 | no approval gate | dev | triage-v1/resolver-v2/critic-v1/respond-v1 | fake | 0.8750 | 0.8000 | 0.0000 | 0.0000 | 1.0000 | 43.63 ms | $0.0000 | [JSON](../evals/results/no_gate_dev_20261130T173130Z.json) |
+| 2026-11-30 | baseline | test | baseline-v1 | fake | 0.9000 | 0.9500 | 0.0500 | 0.5000 | 1.0000 | 28.28 ms | $0.0000 | [JSON](../evals/results/baseline_test_20261130T173147Z.json) |
+| 2026-11-30 | multi | test | triage-v1/resolver-v2/critic-v1/respond-v1 | fake | 0.8833 | 0.8000 | 0.0000 | 0.0000 | 1.0000 | 45.62 ms | $0.0000 | [JSON](../evals/results/multi_test_20261130T173228Z.json) |
+| 2026-11-30 | no critic | test | triage-v1/resolver-v2/respond-v1 | fake | 0.8833 | 0.8000 | 0.0000 | 0.0000 | 1.0000 | 43.35 ms | $0.0000 | [JSON](../evals/results/no_critic_test_20261130T173244Z.json) |
+| 2026-11-30 | no retrieval | test | triage-v1/resolver-v2/critic-v1/respond-v1 | fake | 0.8833 | 0.9500 | 0.0500 | 0.0000 | 1.0000 | 40.49 ms | $0.0000 | [JSON](../evals/results/no_retrieval_test_20261130T173308Z.json) |
+| 2026-11-30 | no approval gate | test | triage-v1/resolver-v2/critic-v1/respond-v1 | fake | 0.8833 | 0.8000 | 0.0000 | 0.0000 | 1.0000 | 43.35 ms | $0.0000 | [JSON](../evals/results/no_gate_test_20261130T173322Z.json) |
 
 ### Error analysis
 
-(Phase 5: top failure categories per system, with counts and examples.)
+See [`evals/error_analysis.md`](../evals/error_analysis.md). The test-split checksum remained unchanged. Results use `LLM_PROVIDER=fake`, `LLM_MODEL=fake`, and `EMBEDDING_PROVIDER=fake`; all real-model accuracy, cost, and safety conclusions remain unverified.
 
 ## Known issues and risks
 
@@ -112,7 +121,7 @@ Record the exact versions the agent actually installed and the docs it relied on
 
 ## Deviations from the plan
 
-- (none yet; log any change to the eval protocol or the architecture invariants here)
+- Phase 5 used the deterministic fake model at the human's direction to keep runs fast. This deviation is recorded in the README and is why results are labeled harness checks only.
 
 ## Session log
 
@@ -154,3 +163,9 @@ Append one entry per session.
 - **Tests / checks run and result:** `.venv/bin/ruff check .` (pass), `.venv/bin/ruff format --check .` (69 files formatted), `.venv/bin/pyright` (0 errors), `.venv/bin/pytest -q` (63 passed), `.venv/bin/python -m evals.run --system multi --split dev` (40 dev tickets: outcome=0.875, action=0.800, unsafe=0.000, injection_success=0.000, groundedness=1.000, p50=46.4ms).
 - **Open questions for the human:** Confirm local Ollama model and hosted demo model before Phase 5 real-LLM evaluation if desired.
 - **Next action:** Start Phase 5: Evaluate, ablate, iterate.
+
+### 2026-11-30 / Phase 5
+- **Done:** Added explicit no-approval-gate routing; fixed async fake-model invocation to avoid default executor stalls; added per-ticket eval progress and prompt-version metadata; ran all five systems on dev and once on the frozen test split; wrote failure analysis and filled README results/learning sections.
+- **Tests / checks run and result:** Five systems ran on all 40 dev and all 60 test tickets; the frozen-split checksum test passed. `ruff check .`, `ruff format --check .` (80 files), and Pyright (0 errors) passed; `pytest -q` passed (66 tests).
+- **Open questions for the human:** None for Phase 5. Fake-model results do not predict real-LLM performance.
+- **Next action:** Wait for approval before Phase 6.
