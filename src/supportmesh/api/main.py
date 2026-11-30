@@ -1,0 +1,64 @@
+"""FastAPI application factory and lifespan management."""
+
+from __future__ import annotations
+
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+from typing import Any
+
+from fastapi import FastAPI
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+
+from supportmesh.api.deps import SlidingWindowRateLimiter
+from supportmesh.api.routes import router
+from supportmesh.config import Settings, get_settings
+from supportmesh.graph import open_postgres_pool_checkpointer
+from supportmesh.observability import setup_logging
+
+setup_logging()
+
+
+def create_app(
+    *,
+    settings: Settings | None = None,
+    llm_overrides: dict[str, Any] | None = None,
+) -> FastAPI:
+    """Create a FastAPI app with Postgres DB and LangGraph checkpointer lifespan."""
+
+    @asynccontextmanager
+    async def lifespan(application: FastAPI) -> AsyncIterator[None]:
+        cfg = settings if settings is not None else get_settings()
+        engine = create_async_engine(
+            cfg.database_url.get_secret_value(),
+            echo=(cfg.app_env == "local"),
+            pool_pre_ping=True,
+        )
+        session_maker = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
+
+        application.state.settings = cfg
+        application.state.engine = engine
+        application.state.session_maker = session_maker
+        application.state.rate_limiter = SlidingWindowRateLimiter()
+        application.state.llm_overrides = llm_overrides or {}
+
+        async with open_postgres_pool_checkpointer(
+            cfg.database_url.get_secret_value()
+        ) as checkpointer:
+            application.state.checkpointer = checkpointer
+            try:
+                yield
+            finally:
+                application.state.checkpointer = None
+        await engine.dispose()
+
+    application = FastAPI(
+        title="SupportMesh",
+        description="Multi-agent customer-support resolver",
+        version="0.1.0",
+        lifespan=lifespan,
+    )
+    application.include_router(router, prefix="/v1")
+    return application
+
+
+app = create_app()

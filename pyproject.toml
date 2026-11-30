@@ -1,0 +1,64 @@
+[project]
+name = "supportmesh"
+version = "0.1.0"
+description = "Multi-agent customer-support resolver with LangGraph"
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.32",
+    "pydantic>=2.10",
+    "pydantic-settings>=2.7",
+    "sqlalchemy[asyncio]>=2.0",
+    "psycopg[binary]>=3.2",
+    "alembic>=1.14",
+    "pgvector>=0.3",
+    "langgraph>=0.4",
+    "langchain>=0.3",
+    "langgraph-checkpoint-postgres>=2.0",
+    "python-json-logger>=3.2",
+    "httpx>=0.28",
+    "langchain-google-genai>=4.5.3",
+    "langchain-ollama>=1.2.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "ruff>=0.8",
+    "pyright>=1.1",
+    "pytest>=8.3",
+    "pytest-asyncio>=0.24",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/supportmesh"]
+
+[tool.ruff]
+target-version = "py312"
+src = ["src", "tests", "evals"]
+line-length = 99
+extend-exclude = ["docs", "migrations/versions"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "SIM", "RUF"]
+
+[tool.pyright]
+pythonVersion = "3.12"
+venvPath = "."
+venv = ".venv"
+include = ["src", "tests", "evals"]
+typeCheckingMode = "basic"
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
+markers = [
+    "llm: tests that call a real LLM (deselected by default)",
+]
+addopts = "-m 'not llm'"

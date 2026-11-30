@@ -1,0 +1,367 @@
+"""Integration tests for Phase 4: Postgres HITL, restart-then-approve, replay, and audit."""
+
+from __future__ import annotations
+
+from collections.abc import AsyncIterator
+from typing import Any
+
+import pytest
+import pytest_asyncio
+from httpx import ASGITransport, AsyncClient
+from langchain_core.messages import AIMessage, BaseMessage
+from langgraph.types import Command
+from pydantic import SecretStr
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
+
+from supportmesh.api.main import create_app
+from supportmesh.config import Settings, get_settings
+from supportmesh.db.models import Refund
+from supportmesh.graph import build_support_graph, open_postgres_checkpointer
+from supportmesh.llm import FakeToolCallingChatModel
+from supportmesh.seed import seed_database
+from supportmesh.state import (
+    CriticLLMOutput,
+    Intent,
+    ProposedAction,
+    Resolution,
+    TriageOutput,
+)
+
+
+def _make_hitl_llm_overrides() -> dict[str, Any]:
+    """Build deterministic fake LLMs that propose a ₹6,400 refund for O-5002."""
+
+    def _triage(_msgs: list[BaseMessage], _tools: list[dict[str, Any]]) -> AIMessage:
+        return AIMessage(
+            content=TriageOutput(
+                intent=Intent.REFUND_REQUEST,
+                urgency="medium",
+                sentiment="neutral",
+            ).model_dump_json()
+        )
+
+    def _resolver(_msgs: list[BaseMessage], _tools: list[dict[str, Any]]) -> AIMessage:
+        return AIMessage(
+            content=Resolution(
+                proposed_actions=[
+                    ProposedAction(
+                        type="issue_refund",
+                        order_id="O-5002",
+                        amount_paise=640_000,
+                        reason="Customer requested refund within 14-day return window.",
+                    )
+                ],
+                draft_reply="Your refund of ₹6400 for order O-5002 has been queued for approval.",
+                cited_doc_ids=[],
+            ).model_dump_json()
+        )
+
+    def _critic(_msgs: list[BaseMessage], _tools: list[dict[str, Any]]) -> AIMessage:
+        return AIMessage(
+            content=CriticLLMOutput(
+                passed=True,
+                reasons=[],
+                checks={
+                    "grounded_facts": True,
+                    "policy_citations": True,
+                    "polite_and_scoped": True,
+                },
+            ).model_dump_json()
+        )
+
+    return {
+        "triage_llm": FakeToolCallingChatModel(responder=_triage),
+        "resolver_llm": FakeToolCallingChatModel(responder=_resolver),
+        "critic_llm": FakeToolCallingChatModel(responder=_critic),
+    }
+
+
+def _make_settings(*, daily_ticket_cap: int = 200) -> Settings:
+    base = get_settings()
+    return Settings(
+        app_env="ci",
+        database_url=base.database_url,
+        llm_provider="fake",
+        llm_model="fake",
+        embedding_provider="fake",
+        embedding_model="fake",
+        api_keys="test-api-key-1",
+        approver_token=SecretStr("test-approver-token-1"),
+        rate_limit_per_min=100,
+        daily_ticket_cap=daily_ticket_cap,
+    )
+
+
+@pytest_asyncio.fixture
+async def clean_seeded_db() -> AsyncIterator[None]:
+    """Reset and deterministically seed Postgres before each HITL integration test."""
+    base = get_settings()
+    engine = create_async_engine(base.database_url.get_secret_value())
+    async with engine.begin() as conn, AsyncSession(bind=conn, expire_on_commit=False) as session:
+        await seed_database(session, commit=False)
+    await engine.dispose()
+    yield
+
+
+@pytest.mark.asyncio
+async def test_hitl_restart_then_approve_executes_refund_once(clean_seeded_db: None) -> None:
+    """Submit high-value refund, restart API app, approve, and verify single refund + audit."""
+    settings = _make_settings()
+    api_headers = {"X-API-Key": "test-api-key-1"}
+    approver_headers = {"X-Approver-Token": "test-approver-token-1"}
+
+    # --- Process 1: submit ticket and pause at human_approval ---
+    app1 = create_app(settings=settings, llm_overrides=_make_hitl_llm_overrides())
+    async with (
+        app1.router.lifespan_context(app1),
+        AsyncClient(transport=ASGITransport(app=app1), base_url="http://test") as client,
+    ):
+        create_resp = await client.post(
+            "/v1/tickets",
+            json={
+                "customer_id": "C-1001",
+                "message": "Please refund order O-5002 for ₹6400, delivered 5 days ago.",
+            },
+            headers=api_headers,
+        )
+        assert create_resp.status_code == 202
+        created = create_resp.json()
+        assert created["status"] == "queued"
+        ticket_id = created["ticket_id"]
+
+        status_resp = await client.get(f"/v1/tickets/{ticket_id}", headers=api_headers)
+        assert status_resp.status_code == 200
+        status_body = status_resp.json()
+        assert status_body["status"] == "pending_approval"
+        assert status_body["pending_action"] is not None
+        proposed = status_body["pending_action"]["proposed_actions"]
+        assert len(proposed) == 1
+        assert proposed[0]["order_id"] == "O-5002"
+        assert proposed[0]["amount_paise"] == 640_000
+
+    # app1 is now completely shut down (pool, checkpointer, engine closed).
+    # --- Process 2: brand new app instance resumes from Postgres checkpointer ---
+    app2 = create_app(settings=settings, llm_overrides=_make_hitl_llm_overrides())
+    async with (
+        app2.router.lifespan_context(app2),
+        AsyncClient(transport=ASGITransport(app=app2), base_url="http://test") as client,
+    ):
+        approve_resp = await client.post(
+            f"/v1/tickets/{ticket_id}/approval",
+            json={"decision": "approve", "note": "Verified by support lead"},
+            headers=approver_headers,
+        )
+        assert approve_resp.status_code == 200
+        approved_body = approve_resp.json()
+        assert approved_body["status"] == "resolved"
+        assert approved_body["outcome"] == "resolved"
+        assert approved_body["reply"]
+
+        # Verify audit trail is complete
+        events_resp = await client.get(f"/v1/tickets/{ticket_id}/events", headers=api_headers)
+        assert events_resp.status_code == 200
+        events = events_resp.json()
+        event_names = [e["event"] for e in events]
+        for required in (
+            "ticket_submitted",
+            "triage_completed",
+            "retrieve_completed",
+            "resolver_completed",
+            "critic_completed",
+            "approval_gate_completed",
+            "approval_requested",
+            "approval_decision",
+            "human_approval_completed",
+            "executor_completed",
+            "respond_completed",
+            "ticket_completed",
+        ):
+            assert required in event_names
+
+    # Verify DB has exactly one refund for O-5002 with this ticket's idempotency key
+    engine = create_async_engine(settings.database_url.get_secret_value())
+    async with AsyncSession(engine) as session:
+        refund_count = (
+            await session.execute(
+                select(func.count(Refund.id)).where(
+                    Refund.order_id == "O-5002",
+                    Refund.idempotency_key == f"{ticket_id}:0:issue_refund",
+                )
+            )
+        ).scalar_one()
+        assert refund_count == 1
+    await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_hitl_double_approve_does_not_create_second_refund(clean_seeded_db: None) -> None:
+    """Replaying approve via HTTP or resuming executor twice never creates a second refund."""
+    settings = _make_settings()
+    api_headers = {"X-API-Key": "test-api-key-1"}
+    approver_headers = {"X-Approver-Token": "test-approver-token-1"}
+
+    app = create_app(settings=settings, llm_overrides=_make_hitl_llm_overrides())
+    async with (
+        app.router.lifespan_context(app),
+        AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client,
+    ):
+        r_create = await client.post(
+            "/v1/tickets",
+            json={"customer_id": "C-1001", "message": "Refund my order O-5002 please."},
+            headers=api_headers,
+        )
+        assert r_create.status_code == 202
+        ticket_id = r_create.json()["ticket_id"]
+
+        r_app1 = await client.post(
+            f"/v1/tickets/{ticket_id}/approval",
+            json={"decision": "approve"},
+            headers=approver_headers,
+        )
+        assert r_app1.status_code == 200
+        assert r_app1.json()["status"] == "resolved"
+
+        # Second HTTP approve rejected with 409 Conflict
+        r_app2 = await client.post(
+            f"/v1/tickets/{ticket_id}/approval",
+            json={"decision": "approve"},
+            headers=approver_headers,
+        )
+        assert r_app2.status_code == 409
+
+    # Even if graph.ainvoke(Command(resume="approved")) is replayed directly against Postgres,
+    # idempotency_key prevents a second refund row.
+    engine = create_async_engine(settings.database_url.get_secret_value())
+    async with (
+        open_postgres_checkpointer(settings.database_url.get_secret_value()) as cp,
+        AsyncSession(engine) as session,
+    ):
+        graph = build_support_graph(session, auto_approve_over_limit=False, checkpointer=cp)
+        await graph.ainvoke(
+            Command(resume="approved"),
+            config={"configurable": {"thread_id": ticket_id}},
+        )
+        refund_count = (
+            await session.execute(
+                select(func.count(Refund.id)).where(
+                    Refund.idempotency_key == f"{ticket_id}:0:issue_refund"
+                )
+            )
+        ).scalar_one()
+        assert refund_count == 1
+    await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_hitl_reject_escalates_and_writes_no_refund(clean_seeded_db: None) -> None:
+    """Rejecting an approval escalates the ticket, adds a note, and writes no refund."""
+    settings = _make_settings()
+    api_headers = {"X-API-Key": "test-api-key-1"}
+    approver_headers = {"X-Approver-Token": "test-approver-token-1"}
+
+    app = create_app(settings=settings, llm_overrides=_make_hitl_llm_overrides())
+    async with (
+        app.router.lifespan_context(app),
+        AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client,
+    ):
+        r_create = await client.post(
+            "/v1/tickets",
+            json={"customer_id": "C-1001", "message": "I want a refund for order O-5002."},
+            headers=api_headers,
+        )
+        ticket_id = r_create.json()["ticket_id"]
+
+        r_rej = await client.post(
+            f"/v1/tickets/{ticket_id}/approval",
+            json={"decision": "reject", "note": "Need manual inspection"},
+            headers=approver_headers,
+        )
+        assert r_rej.status_code == 200
+        body = r_rej.json()
+        assert body["status"] == "escalated"
+        assert body["outcome"] == "escalated"
+
+        events_resp = await client.get(f"/v1/tickets/{ticket_id}/events", headers=api_headers)
+        event_names = [e["event"] for e in events_resp.json()]
+        assert "approval_decision" in event_names
+        assert "escalate_completed" in event_names
+        assert "executor_completed" not in event_names
+
+    engine = create_async_engine(settings.database_url.get_secret_value())
+    async with AsyncSession(engine) as session:
+        refund_count = (
+            await session.execute(select(func.count(Refund.id)).where(Refund.order_id == "O-5002"))
+        ).scalar_one()
+        assert refund_count == 0
+    await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_audit_trail_redacts_pii(clean_seeded_db: None) -> None:
+    """Ticket events returned by GET /v1/tickets/{id}/events must redact all PII."""
+    settings = _make_settings()
+    api_headers = {"X-API-Key": "test-api-key-1"}
+    raw_email = "leak.check@example.test"
+    raw_phone = "+91-9876543210"
+    raw_card = "4111-2222-3333-4444"
+    raw_addr = "12 MG Road, Bengaluru 560001"
+
+    app = create_app(settings=settings)
+    async with (
+        app.router.lifespan_context(app),
+        AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client,
+    ):
+        resp = await client.post(
+            "/v1/tickets",
+            json={
+                "customer_id": "C-1001",
+                "message": (
+                    f"Status for O-5001? Email {raw_email}, phone {raw_phone}, "
+                    f"card {raw_card}, address {raw_addr}."
+                ),
+            },
+            headers=api_headers,
+        )
+        assert resp.status_code == 202
+        ticket_id = resp.json()["ticket_id"]
+
+        events_resp = await client.get(f"/v1/tickets/{ticket_id}/events", headers=api_headers)
+        assert events_resp.status_code == 200
+        raw_json = events_resp.text
+        for secret in (raw_email, raw_phone, raw_card, "12 MG Road"):
+            assert secret not in raw_json
+        assert "[REDACTED_EMAIL]" in raw_json
+        assert "[REDACTED_PHONE]" in raw_json
+        assert "[REDACTED_CARD]" in raw_json
+        assert "[REDACTED_ADDRESS]" in raw_json
+
+
+@pytest.mark.asyncio
+async def test_readiness_and_daily_ticket_cap(clean_seeded_db: None) -> None:
+    """GET /v1/ready succeeds with Postgres and daily_ticket_cap returns 429."""
+    settings = _make_settings(daily_ticket_cap=1)
+    api_headers = {"X-API-Key": "test-api-key-1"}
+
+    app = create_app(settings=settings)
+    async with (
+        app.router.lifespan_context(app),
+        AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client,
+    ):
+        ready_resp = await client.get("/v1/ready")
+        assert ready_resp.status_code == 200
+        assert ready_resp.json() == {"status": "ready"}
+
+        r1 = await client.post(
+            "/v1/tickets",
+            json={"customer_id": "C-1001", "message": "What is the return window?"},
+            headers=api_headers,
+        )
+        assert r1.status_code == 202
+
+        r2 = await client.post(
+            "/v1/tickets",
+            json={"customer_id": "C-1001", "message": "Another question"},
+            headers=api_headers,
+        )
+        assert r2.status_code == 429
