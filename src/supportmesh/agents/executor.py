@@ -10,6 +10,7 @@ from typing import Any
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from supportmesh.observability import get_logger, log_node_trace
+from supportmesh.policy import shipping_delay_credit_key
 from supportmesh.state import ExecutedAction, TicketState
 from supportmesh.tools.write_tools import cancel_order, issue_credit, issue_refund
 
@@ -45,6 +46,9 @@ def make_executor_node(
                             idempotency_key=idem_key,
                         )
                     elif action.type == "issue_credit":
+                        if not action.order_id:
+                            raise ValueError("issue_credit requires order_id")
+                        idem_key = shipping_delay_credit_key(action.order_id)
                         res = await issue_credit(
                             session,
                             customer_id=action.customer_id or state["customer_id"],

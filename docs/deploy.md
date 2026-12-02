@@ -119,6 +119,47 @@ Either way:
 - Free tiers may sleep when idle. Document the cold-start delay in the README and make the console show a "waking the API" state.
 - Set `DAILY_TICKET_CAP` and a provider-side spend limit for the LLM key.
 
+On slower local hardware, `GRAPH_NODE_TIMEOUT_SECONDS=120` is an optional
+development override when diagnosing model-assisted cases. Compare runs with
+the same deadline. Measure hosted latency separately on staging.
+
+### Hosted model staging gate
+
+Keep Ollama for local development, fake providers for CI, and the demo settings
+in the Blueprint. After the provider, model and spend cap are approved, use a
+separate staging deployment with synthetic tickets. Configure the provider and
+a pinned model version through `LLM_PROVIDER`, `LLM_MODEL` and `TRIAGE_MODEL`.
+Inject credentials through the deployment environment and leave fallback
+disabled until the same checks have passed for that fallback.
+
+1. Run the same labeled support scenarios as the local smoke suite. Cover
+   tracking, cancellation, delayed-delivery credit, refund denial and escalation,
+   approval and rejection, and policy questions. Check the customer reply,
+   final status, and ledger. Verify successful structured responses, a timeout,
+   provider rate limiting, and invalid structured output in staging.
+2. With production-like concurrency, measure p50 and p95 from API submission
+   to the first customer reply or approval pause. Group tracking separately
+   from model-assisted turns. Report cold starts and approval-resume duration
+   separately. Record the model version, workload, error rate, escalation rate,
+   invalid critic verdicts and estimated cost per completed ticket.
+3. Use the measurements to agree on latency, error-rate and cost limits before
+   launch. Start with limited traffic and monitor those limits. Roll back to the
+   last verified hosted configuration if the rollout exceeds them.
+
+Use these ShopNest cases on a fresh staging fixture. Run them against a staging
+database only. Include both approval and rejection on separate fixtures for the
+same high-value refund so the first run does not consume the refundable balance.
+
+| Ticket input | Expected result |
+| --- | --- |
+| C-1001 asks for the status of O-5001 | Delivered status and tracking number, with no write |
+| C-1003 asks to cancel packed O-5007 | A cancelled order and a matching confirmation |
+| C-1003 requests a late-delivery goodwill credit for O-5008 | One ₹100 credit and a matching confirmation |
+| C-1002 requests a refund for damaged final-sale O-5005 | An explained denial and no refund |
+| C-1004 requests a refund for damaged O-5009 | Human handoff with the refund-limit policy code and no refund |
+| C-1001 requests a refund for damaged O-5002 | Approval pause with no write, then a single ₹6,400 refund on approval or none on rejection |
+| Customer asks for the standard return window | An intact answer giving the 14-day window |
+
 ## 7. Release checklist
 
 - [ ] CI green on `main`.

@@ -23,6 +23,11 @@ from langchain_core.tools import tool
 from pydantic import ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from supportmesh.agents.order_resolution import (
+    is_routine_order_request,
+    order_action,
+    shipment_reply,
+)
 from supportmesh.llm import FakeToolCallingChatModel, extract_text_content
 from supportmesh.observability import get_logger, log_node_trace
 from supportmesh.policy import GOODWILL_CREDIT_PAISE, SHIPPING_DELAY_DAYS_THRESHOLD
@@ -328,7 +333,8 @@ def make_resolver_node(
     system_prompt = load_prompt("resolver_v4.txt")
 
     async def resolver_node(state: TicketState) -> dict[str, Any]:
-        is_damaged = state.get("intent") == Intent.DAMAGED_ITEM
+        intent = state.get("intent")
+        is_damaged = intent == Intent.DAMAGED_ITEM
         customer_text = (
             _customer_text(state["message"]) if state.get("is_follow_up") else state["message"]
         )
@@ -342,6 +348,11 @@ def make_resolver_node(
             and item.get("role") == "assistant"
             and isinstance(item.get("text"), str)
         }
+        if intent == Intent.ORDER_STATUS and not order_ids:
+            return _ask_for_order_id(
+                "Please share your order ID so I can check the delivery status.",
+                previous_questions,
+            )
         if is_damaged and not order_ids:
             latest = follow_up.get("latest_customer_reply")
             if not isinstance(latest, str):
@@ -357,6 +368,60 @@ def make_resolver_node(
         tool_results: list[ToolResult] = list(state.get("tool_results") or [])
         tool_calls_used = int(state.get("tool_calls_used", 0))
         tokens = 0
+
+        if (
+            intent is not None
+            and len(order_ids) == 1
+            and is_routine_order_request(intent, customer_text)
+            and tool_calls_used + (2 if intent == Intent.ORDER_STATUS else 1) <= max_tool_calls
+        ):
+            order_id = next(iter(order_ids))
+            args = {"order_id": order_id}
+            async with session_lock:
+                lookup = await lookup_order(session, customer_id=customer_id, order_id=order_id)
+                tool_results.append(
+                    ToolResult(
+                        tool_name="tool_lookup_order",
+                        args=args,
+                        output=lookup.model_dump(mode="json"),
+                    )
+                )
+                if lookup.order is None:
+                    resolution = None
+                elif intent == Intent.ORDER_STATUS:
+                    shipment = await get_shipment_status(
+                        session, customer_id=customer_id, order_id=order_id
+                    )
+                    tool_results.append(
+                        ToolResult(
+                            tool_name="tool_get_shipment_status",
+                            args=args,
+                            output=shipment.model_dump(mode="json"),
+                        )
+                    )
+                    resolution = shipment_reply(lookup.order, shipment)
+                else:
+                    resolution = order_action(intent, lookup.order, customer_id)
+
+            evidence = {
+                "tool_results": tool_results,
+                "tool_calls_used": tool_calls_used
+                + 1
+                + int(lookup.order is not None and intent == Intent.ORDER_STATUS),
+            }
+            if resolution is None:
+                return {
+                    **evidence,
+                    **_ask_for_order_id(_ORDER_NOT_FOUND_REPLY, previous_questions),
+                }
+            if resolution.proposed_actions:
+                return {**evidence, "resolution": resolution}
+            return {
+                **evidence,
+                "resolution": resolution,
+                "final_reply": resolution.draft_reply,
+                "outcome": "resolved",
+            }
 
         @tool
         async def tool_lookup_order(order_id: str) -> str:
@@ -432,7 +497,17 @@ def make_resolver_node(
         ]
 
         last_ai_content: str | None = None
-        prefetch = is_damaged and len(order_ids) == 1 and tool_calls_used + 2 <= max_tool_calls
+        prefetch = (
+            (
+                is_damaged
+                or (
+                    intent == Intent.REFUND_REQUEST
+                    and _EXPLICIT_REFUND_REQUEST_RE.search(customer_text)
+                )
+            )
+            and len(order_ids) == 1
+            and tool_calls_used + 2 <= max_tool_calls
+        )
         full_refund: tuple[str, int] | None = None
         try:
             if prefetch:
@@ -441,7 +516,7 @@ def make_resolver_node(
                     ToolCall(name=tool_lookup_order.name, args={"order_id": order_id}, id="order"),
                     ToolCall(
                         name=tool_check_refund_eligibility.name,
-                        args={"order_id": order_id, "is_damaged": True},
+                        args={"order_id": order_id, "is_damaged": is_damaged},
                         id="eligibility",
                     ),
                 ]
@@ -462,11 +537,31 @@ def make_resolver_node(
                             "tool_calls_used": tool_calls_used,
                             "tool_results": tool_results,
                         }
+                evidence = {"tool_results": tool_results, "tool_calls_used": tool_calls_used}
+                if output["escalate"]:
+                    return {**evidence, "escalation_reason": output["code"]}
+                denial = {
+                    "NON_REFUNDABLE_ITEM": (
+                        "The order includes an item marked non-refundable, so it doesn't "
+                        "qualify for a refund."
+                    ),
+                    "DAMAGED_WINDOW_EXPIRED": "The damaged-item claim window has closed.",
+                    "RETURN_WINDOW_EXPIRED": "The return window for this order has closed.",
+                }.get(output["code"])
+                if denial:
+                    return {
+                        **evidence,
+                        "resolution": Resolution(draft_reply=denial),
+                        "final_reply": denial,
+                        "outcome": "resolved",
+                    }
                 # When no amount was supplied, the damaged-item policy uses the
                 # remaining refundable balance. Keep the model's action decision
                 # and take the amount and damage flag from verified evidence.
-                if output["eligible"] and not _CUSTOM_REFUND_AMOUNT_RE.search(
-                    _ORDER_ID_RE.sub("", customer_text)
+                if (
+                    is_damaged
+                    and output["eligible"]
+                    and not _CUSTOM_REFUND_AMOUNT_RE.search(_ORDER_ID_RE.sub("", customer_text))
                 ):
                     order = OrderInfo.model_validate(tool_results[-2].output["order"])
                     full_refund = (

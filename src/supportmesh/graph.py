@@ -126,7 +126,7 @@ def _route_after_retrieve(state: TicketState) -> Literal["escalate", "resolver"]
 
 def _route_after_resolver(state: TicketState) -> Literal["escalate", "critic", "finish"]:
     resolution = state.get("resolution")
-    if state.get("error") or resolution is None:
+    if state.get("error") or state.get("escalation_reason") or resolution is None:
         return "escalate"
     if (
         state.get("outcome") == "resolved"

@@ -187,6 +187,11 @@ def check_cancel_eligibility(
     )
 
 
+def shipping_delay_credit_key(order_id: str) -> str:
+    """Use one ledger key per order, including across different support tickets."""
+    return f"shipping-delay-credit:{order_id}"
+
+
 def check_shipping_delay_credit(
     order: OrderSnapshot,
     *,

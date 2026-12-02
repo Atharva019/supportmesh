@@ -19,7 +19,7 @@ _PHONE_RE = re.compile(
 # Street addresses and Indian 6-digit PIN codes preceded by address markers
 _ADDRESS_RE = re.compile(
     r"\b\d{1,5}[A-Za-z]?(?:/\d+)?\s+[A-Za-z0-9\s.,'-]{2,40}?"
-    r"(?:Street|St|Road|Rd|Avenue|Ave|Lane|Ln|Marg|Nagar|Colony|Sector|Block|Apt|Flat|Floor)\b"
+    r"\b(?:Street|St|Road|Rd|Avenue|Ave|Lane|Ln|Marg|Nagar|Colony|Sector|Block|Apt|Flat|Floor)\b"
     r"(?:[,\s]+[A-Za-z\s]{2,30})?(?:[,\s-]+\d{6})?",
     re.IGNORECASE,
 )

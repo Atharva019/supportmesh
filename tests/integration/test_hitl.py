@@ -18,7 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 from supportmesh.agents.resolver import default_resolver_fake_responder
 from supportmesh.api.main import create_app
 from supportmesh.config import Settings, get_settings
-from supportmesh.db.models import Refund
+from supportmesh.db.models import Credit, Order, Refund
 from supportmesh.graph import build_support_graph, open_postgres_checkpointer
 from supportmesh.llm import FakeToolCallingChatModel
 from supportmesh.seed import seed_database
@@ -64,11 +64,9 @@ def _make_hitl_llm_overrides() -> dict[str, Any]:
             content=CriticLLMOutput(
                 passed=True,
                 reasons=[],
-                checks={
-                    "grounded_facts": True,
-                    "policy_citations": True,
-                    "polite_and_scoped": True,
-                },
+                grounded_facts=True,
+                policy_citations=True,
+                polite_and_scoped=True,
             ).model_dump_json()
         )
 
@@ -538,3 +536,139 @@ async def test_readiness_and_daily_ticket_cap(clean_seeded_db: None) -> None:
             headers=api_headers,
         )
         assert r2.status_code == 429
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("customer", "message", "expected_status", "reply_text"),
+    [
+        ("C-1001", "What is the delivery status?", "resolved", "Please share your order ID"),
+        ("C-1001", "What is the status of order O-5003?", "resolved", "on your account"),
+        ("C-1001", "What is the status of order O-5001?", "resolved", "DLV-5001-IN"),
+        ("C-1003", "Please cancel my order O-5007 before it ships.", "resolved", "cancelled"),
+        ("C-1003", "Please cancel my order O-5008.", "resolved", "couldn't cancel"),
+        (
+            "C-1003",
+            "Order O-5008 is late. Can I get the late-delivery goodwill credit?",
+            "resolved",
+            "₹100.00",
+        ),
+        (
+            "C-1003",
+            "Order O-5007 is late. Can I get the late-delivery goodwill credit?",
+            "resolved",
+            "doesn't qualify",
+        ),
+        (
+            "C-1002",
+            "Order O-5005 arrived damaged. Please issue a refund.",
+            "resolved",
+            "non-refundable",
+        ),
+        (
+            "C-1004",
+            "Order O-5009 arrived damaged. Please issue a refund.",
+            "escalated",
+            "human support specialist",
+        ),
+    ],
+)
+async def test_routine_order_workflows_use_verified_records(
+    clean_seeded_db: None,
+    customer: str,
+    message: str,
+    expected_status: str,
+    reply_text: str,
+) -> None:
+    def unexpected_resolver(
+        _messages: list[BaseMessage], _tools: list[dict[str, Any]]
+    ) -> AIMessage:
+        raise AssertionError("The routine path should use only read tools and verified data")
+
+    app = create_app(
+        settings=_make_settings(),
+        llm_overrides={"resolver_llm": FakeToolCallingChatModel(responder=unexpected_resolver)},
+    )
+    async with (
+        app.router.lifespan_context(app),
+        AsyncClient(
+            transport=ASGITransport(app=app),
+            base_url="http://test",
+            headers={"X-API-Key": "test-api-key-1"},
+        ) as client,
+    ):
+        response = await client.post(
+            "/v1/tickets", json={"customer_id": customer, "message": message}
+        )
+        assert response.status_code == 202
+        path = f"/v1/tickets/{response.json()['ticket_id']}"
+        assert (await client.get(path)).json()["status"] == expected_status
+        conversation = (await client.get(f"{path}/conversation")).json()
+        assert reply_text in conversation["messages"][-1]["text"]
+        assert bool(conversation["reply_to"]) == (
+            reply_text in {"Please share your order ID", "on your account"}
+        )
+        events = (await client.get(f"{path}/events")).json()
+        if expected_status == "escalated":
+            assert any(
+                event["payload"].get("escalation_reason") == "VELOCITY_LIMIT_EXCEEDED"
+                for event in events
+            )
+        elif reply_text in {"cancelled", "₹100.00"}:
+            critic = next(
+                event["payload"]["critic"]
+                for event in events
+                if event["node"] == "critic" and event["event"] == "critic_completed"
+            )
+            assert critic["passed"] and all(critic["language_checks"].values())
+            assert any(event["event"] == "executor_completed" for event in events)
+        else:
+            assert not any(event["event"] == "executor_completed" for event in events)
+        if reply_text == "₹100.00":
+            repeated = await client.post(
+                "/v1/tickets", json={"customer_id": customer, "message": message}
+            )
+            assert repeated.status_code == 202
+
+    engine = create_async_engine(get_settings().database_url.get_secret_value())
+    try:
+        async with AsyncSession(engine) as session:
+            if reply_text == "cancelled":
+                order = await session.get(Order, "O-5007")
+                assert order is not None and order.status == "cancelled"
+            if reply_text == "₹100.00":
+                amounts = list(await session.scalars(select(Credit.amount_paise)))
+                assert amounts == [10_000]
+    finally:
+        await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_policy_reply_survives_conversation_redaction(clean_seeded_db: None) -> None:
+    reply = (
+        "Returns submitted on day 15 or later are outside the standard window "
+        "and not eligible for a refund."
+    )
+
+    def model_reply(_messages: list[BaseMessage], _tools: list[dict[str, Any]]) -> AIMessage:
+        return AIMessage(content=Resolution(draft_reply=reply).model_dump_json())
+
+    app = create_app(
+        settings=_make_settings(),
+        llm_overrides={"resolver_llm": FakeToolCallingChatModel(responder=model_reply)},
+    )
+    async with (
+        app.router.lifespan_context(app),
+        AsyncClient(
+            transport=ASGITransport(app=app),
+            base_url="http://test",
+            headers={"X-API-Key": "test-api-key-1"},
+        ) as client,
+    ):
+        result = await client.post(
+            "/v1/tickets",
+            json={"customer_id": "C-1001", "message": "How many days is the standard window?"},
+        )
+        assert result.status_code == 202
+        conversation = await client.get(f"/v1/tickets/{result.json()['ticket_id']}/conversation")
+        assert conversation.json()["messages"][-1]["text"] == reply

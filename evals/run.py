@@ -162,7 +162,7 @@ def _write_results(
             else {
                 "triage": "triage-v1",
                 "resolver": "resolver-v4",
-                "critic": "critic-v2",
+                "critic": "critic-v3",
                 "respond": "respond-v1",
             }
         ),

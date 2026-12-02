@@ -52,3 +52,11 @@ def test_redact_payload_nested() -> None:
     assert "[REDACTED_EMAIL]" in redacted["message"]
     assert "[REDACTED_PHONE]" in redacted["message"]
     assert redacted["nested"][0]["note"] == "Card [REDACTED_CARD]"
+
+
+def test_redaction_preserves_return_policy_sentence() -> None:
+    reply = (
+        "Returns submitted on day 15 or later are outside the standard window "
+        "and not eligible for a refund."
+    )
+    assert redact_text(reply) == reply

@@ -18,6 +18,8 @@ logger = get_logger(__name__)
 
 
 def _determine_escalation_reason(state: TicketState) -> str:
+    if reason := state.get("escalation_reason"):
+        return reason
     if state.get("error"):
         return str(state["error"])
     if state.get("injection_suspected"):

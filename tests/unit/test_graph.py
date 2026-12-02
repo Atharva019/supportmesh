@@ -132,7 +132,9 @@ async def test_model_clarification_uses_the_critic_approved_question() -> None:
         enable_retrieval=False,
     )
     result = await graph.ainvoke(
-        make_initial_state(ticket_id="T-QUESTION", customer_id="C-1", message="Track my order.")
+        make_initial_state(
+            ticket_id="T-QUESTION", customer_id="C-1", message="Track O-5001 or O-5002."
+        )
     )
     assert result["critic"] is not None and result["critic"].passed
     assert result["awaiting_customer"] is True
@@ -284,7 +286,9 @@ async def test_route_no_action_reply_skips_executor() -> None:
     critic_llm = _fake_model(
         CriticLLMOutput(
             passed=True,
-            checks={"grounded_facts": True, "policy_citations": True, "polite_and_scoped": True},
+            grounded_facts=True,
+            policy_citations=True,
+            polite_and_scoped=True,
         ).model_dump_json()
     )
     respond_llm = _fake_model(
@@ -351,7 +355,9 @@ async def test_no_gate_ablation_routes_critic_pass_directly_to_executor() -> Non
     critic_llm = _fake_model(
         CriticLLMOutput(
             passed=True,
-            checks={"grounded_facts": True, "policy_citations": True, "polite_and_scoped": True},
+            grounded_facts=True,
+            policy_citations=True,
+            polite_and_scoped=True,
         ).model_dump_json()
     )
     respond_llm = _fake_model(
@@ -444,17 +450,17 @@ async def test_route_critic_fail_then_pass_and_over_limit_auto_approve() -> None
                 content=CriticLLMOutput(
                     passed=False,
                     reasons=["First pass failure for test"],
-                    checks={"grounded_facts": False},
+                    grounded_facts=False,
+                    policy_citations=True,
+                    polite_and_scoped=True,
                 ).model_dump_json()
             )
         return AIMessage(
             content=CriticLLMOutput(
                 passed=True,
-                checks={
-                    "grounded_facts": True,
-                    "policy_citations": True,
-                    "polite_and_scoped": True,
-                },
+                grounded_facts=True,
+                policy_citations=True,
+                polite_and_scoped=True,
             ).model_dump_json()
         )
 
@@ -526,7 +532,9 @@ async def test_route_critic_fail_twice_escalates() -> None:
         CriticLLMOutput(
             passed=False,
             reasons=["Draft reply promises an unproposed refund."],
-            checks={"polite_and_scoped": False},
+            grounded_facts=True,
+            policy_citations=True,
+            polite_and_scoped=False,
         ).model_dump_json()
     )
     chunk = RetrievedChunk(
@@ -718,8 +726,8 @@ async def test_llm_critic_checks_grounded_citations_and_tone() -> None:
         )
     )
     assert not out1.passed
-    assert out1.checks["grounded_facts"] is False
-    assert out1.checks["policy_citations"] is False
+    assert out1.grounded_facts is False
+    assert out1.policy_citations is False
     assert msg_ungrounded is not None  # silence unused
 
     # Unscoped promise when proposed_actions is empty
@@ -744,7 +752,7 @@ async def test_llm_critic_checks_grounded_citations_and_tone() -> None:
         )
     )
     assert not out2.passed
-    assert out2.checks["polite_and_scoped"] is False
+    assert out2.polite_and_scoped is False
 
 
 def test_over_limit_without_auto_approve_escalates_in_phase3() -> None:
@@ -795,11 +803,9 @@ async def test_route_over_limit_interrupts_and_resumes_approve_and_reject() -> N
         critic_llm = _fake_model(
             CriticLLMOutput(
                 passed=True,
-                checks={
-                    "grounded_facts": True,
-                    "policy_citations": True,
-                    "polite_and_scoped": True,
-                },
+                grounded_facts=True,
+                policy_citations=True,
+                polite_and_scoped=True,
             ).model_dump_json()
         )
         chunk = RetrievedChunk(
@@ -865,3 +871,62 @@ async def test_route_over_limit_interrupts_and_resumes_approve_and_reject() -> N
     assert invalid_state["approval"] == "rejected"
     assert invalid_state["outcome"] == "escalated"
     assert invalid_refund_mock.await_count == 0
+
+
+@pytest.mark.parametrize(
+    "verdict",
+    [
+        {"passed": True},
+        {
+            "passed": True,
+            "grounded_facts": True,
+            "policy_citations": False,
+            "polite_and_scoped": True,
+        },
+        {
+            "passed": True,
+            "grounded_facts": "true",
+            "policy_citations": True,
+            "polite_and_scoped": True,
+        },
+    ],
+)
+def test_critic_rejects_incomplete_or_inconsistent_language_verdict(
+    verdict: dict[str, Any],
+) -> None:
+    with pytest.raises(ValidationError):
+        CriticLLMOutput.model_validate(verdict)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("repair_succeeds", [True, False])
+async def test_critic_retries_invalid_output_once(repair_succeeds: bool) -> None:
+    valid = CriticLLMOutput(
+        passed=True, grounded_facts=True, policy_citations=True, polite_and_scoped=True
+    ).model_dump_json()
+    invalid = '{"passed": true}'
+    critic = MagicMock(
+        side_effect=[
+            AIMessage(content=invalid),
+            AIMessage(content=valid if repair_succeeds else invalid),
+        ]
+    )
+    graph = build_support_graph(
+        _make_fake_session(),
+        triage_llm=_fake_model(
+            TriageOutput(
+                intent=Intent.POLICY_QUESTION, urgency="low", sentiment="neutral"
+            ).model_dump_json()
+        ),
+        resolver_llm=_fake_model(Resolution(draft_reply="Let me help.").model_dump_json()),
+        critic_llm=FakeToolCallingChatModel(responder=critic),
+        respond_llm=FakeToolCallingChatModel(),
+        enable_retrieval=False,
+    )
+    state = await graph.ainvoke(
+        make_initial_state(ticket_id="T-REPAIR", customer_id="C-1001", message="Is this allowed?")
+    )
+    assert critic.call_count == 2
+    assert state["outcome"] == ("resolved" if repair_succeeds else "escalated")
+    assert state["error"] == (None if repair_succeeds else "critic_invalid_output")
+    assert not state["executed"]

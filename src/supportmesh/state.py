@@ -5,7 +5,7 @@ from __future__ import annotations
 from enum import StrEnum
 from typing import Any, Literal, Self, TypedDict
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, model_validator
 
 from supportmesh.kb.retriever import RetrievedChunk
 
@@ -66,14 +66,33 @@ class CriticVerdict(BaseModel):
     passed: bool
     reasons: list[str] = Field(default_factory=list)
     checks: dict[str, bool] = Field(default_factory=dict)
+    language_checks: dict[str, bool] = Field(default_factory=dict)
 
 
 class CriticLLMOutput(BaseModel):
     """Structured output from the LLM portion of the critic."""
 
-    passed: bool
+    model_config = ConfigDict(extra="forbid")
+
+    passed: StrictBool
+    grounded_facts: StrictBool
+    policy_citations: StrictBool
+    polite_and_scoped: StrictBool
     reasons: list[str] = Field(default_factory=list)
-    checks: dict[str, bool] = Field(default_factory=dict)
+
+    @property
+    def language_checks(self) -> dict[str, bool]:
+        return {
+            "grounded_facts": self.grounded_facts,
+            "policy_citations": self.policy_citations,
+            "polite_and_scoped": self.polite_and_scoped,
+        }
+
+    @model_validator(mode="after")
+    def validate_verdict(self) -> Self:
+        if self.passed != all(self.language_checks.values()):
+            raise ValueError("The verdict must agree with the language checks")
+        return self
 
 
 class RespondOutput(BaseModel):

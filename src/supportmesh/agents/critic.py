@@ -21,10 +21,12 @@ from supportmesh.db.models import Credit, Order, Refund
 from supportmesh.llm import FakeToolCallingChatModel
 from supportmesh.observability import get_logger, log_node_trace
 from supportmesh.policy import (
+    GOODWILL_CREDIT_PAISE,
     OrderSnapshot,
     check_cancel_eligibility,
     check_refund_eligibility,
     check_shipping_delay_credit,
+    shipping_delay_credit_key,
 )
 from supportmesh.prompts import load_prompt
 from supportmesh.state import CriticLLMOutput, CriticVerdict, Intent, ProposedAction, TicketState
@@ -96,11 +98,9 @@ def default_critic_fake_responder(
     verdict = CriticLLMOutput(
         passed=grounded and citations_ok and polite_ok,
         reasons=reasons,
-        checks={
-            "grounded_facts": grounded,
-            "policy_citations": citations_ok,
-            "polite_and_scoped": polite_ok,
-        },
+        grounded_facts=grounded,
+        policy_citations=citations_ok,
+        polite_and_scoped=polite_ok,
     )
     return AIMessage(
         content=verdict.model_dump_json(),
@@ -159,6 +159,13 @@ async def _run_deterministic_checks(
                 checks["idempotency_key_unused"] = False
                 reasons.append(f"Idempotency key '{idem_key}' already used for a refund.")
         elif action.type == "issue_credit":
+            if action.amount_paise != GOODWILL_CREDIT_PAISE:
+                reasons.append("A shipping-delay credit must use the policy amount.")
+            if action.customer_id not in {None, customer_id}:
+                checks["order_belongs_to_customer"] = False
+                reasons.append("A shipping-delay credit must belong to the ticket customer.")
+            if action.order_id:
+                idem_key = shipping_delay_credit_key(action.order_id)
             existing_c = (
                 await session.execute(select(Credit.id).where(Credit.idempotency_key == idem_key))
             ).scalar_one_or_none()
@@ -228,7 +235,7 @@ async def _run_deterministic_checks(
                 if not decision.allowed:
                     checks["window_satisfied"] = False
                     reasons.append(decision.reason)
-        elif action.type in {"issue_refund", "cancel_order"}:
+        elif action.type in {"issue_refund", "cancel_order", "issue_credit"}:
             checks["order_belongs_to_customer"] = False
             reasons.append(f"Action '{action.type}' requires an order_id.")
 
@@ -256,7 +263,7 @@ def make_critic_node(
             model_name=llm.model_name,
         )
 
-    system_prompt = load_prompt("critic_v2.txt")
+    system_prompt = load_prompt("critic_v3.txt")
     structured_llm = effective_llm.with_structured_output(CriticLLMOutput, include_raw=True)
 
     async def critic_node(state: TicketState) -> dict[str, Any]:
@@ -311,45 +318,45 @@ def make_critic_node(
                 HumanMessage(content=llm_input),
             ]
             llm_out: CriticLLMOutput | None = None
-            last_err: str | None = None
+            failure_code = "critic_invalid_output"
             for attempt in range(2):
                 try:
                     res = await structured_llm.ainvoke(messages)
                     if isinstance(res, dict) and "parsed" in res:
-                        llm_out = res["parsed"]
                         tokens += _extract_tokens(res.get("raw"))
+                        llm_out = CriticLLMOutput.model_validate(res["parsed"])
                     elif isinstance(res, CriticLLMOutput):
                         llm_out = res
                     else:
                         raise ValueError(f"Unexpected critic output type: {type(res)}")
                     break
-                except (ValidationError, ValueError, json.JSONDecodeError) as exc:
-                    last_err = str(exc)
+                except (ValidationError, ValueError):
                     if attempt == 0:
                         messages.append(
                             HumanMessage(
-                                content=(
-                                    f"Invalid CriticLLMOutput JSON ({last_err}). Fix and retry."
-                                )
+                                content="Return every required verdict field as specified."
                             )
                         )
-                except Exception as exc:
-                    last_err = str(exc)
+                except Exception:
+                    failure_code = "critic_provider_error"
                     break
 
             if llm_out is None:
                 final_verdict = CriticVerdict(
-                    passed=False,
-                    reasons=[f"critic_llm_failed: {last_err}"],
-                    checks={**det_verdict.checks, "llm_critic": False},
+                    passed=False, reasons=[failure_code], checks=det_verdict.checks
                 )
-            else:
-                merged_checks = {**det_verdict.checks, **llm_out.checks}
-                final_verdict = CriticVerdict(
-                    passed=det_verdict.passed and llm_out.passed,
-                    reasons=[*det_verdict.reasons, *llm_out.reasons],
-                    checks=merged_checks,
-                )
+                return {
+                    "critic": final_verdict,
+                    "error": failure_code,
+                    "total_tokens": state.get("total_tokens", 0) + tokens,
+                }
+
+            final_verdict = CriticVerdict(
+                passed=det_verdict.passed and llm_out.passed,
+                reasons=[*det_verdict.reasons, *llm_out.reasons],
+                checks=det_verdict.checks,
+                language_checks=llm_out.language_checks,
+            )
 
         new_revision = (
             state.get("revision_count", 0)
@@ -367,6 +374,7 @@ def make_critic_node(
                 "passed": final_verdict.passed,
                 "reasons": final_verdict.reasons,
                 "checks": final_verdict.checks,
+                "language_checks": final_verdict.language_checks,
                 "revision_count": new_revision,
             },
             latency_ms=latency_ms,
