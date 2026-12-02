@@ -64,6 +64,8 @@ flowchart TD
 ### 3.2 Routing rules
 
 - After `triage`: `other`, `account_issue`, abuse, or injection flag goes to `escalate`; everything else goes to `retrieve`.
+- For a damaged-item ticket with no order ID, `resolver` ends the turn with a fixed clarification reply. Other resolver questions pass through the critic and carry no proposed actions. The API records the open question and queues the next customer turn on the same ticket and checkpoint thread.
+- When a damaged-item follow-up provides a single order ID, `resolver` fetches the customer-scoped order and refund eligibility before asking the model for a resolution. An order that cannot be found on the account leads to another clarification.
 - After `critic`: pass goes to `approval_gate`; fail with `revision_count < 2` goes back to `resolver` with the critic's reasons; otherwise `escalate`.
 - After `approval_gate`: no write actions means straight to `respond`; actions under the limit go to `executor`; otherwise `human_approval`.
 - Per-run limits: LangGraph recursion limit, max tool calls per resolver run, per-node timeout, max tokens. Exceeding any limit escalates.

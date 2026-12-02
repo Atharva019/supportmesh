@@ -23,11 +23,18 @@ services:
     ports:
       - "8000:8000"
     env_file: .env
+    environment:
+      DATABASE_URL: postgresql+psycopg://supportmesh:supportmesh@db:5432/supportmesh
     depends_on:
       db:
         condition: service_healthy
     command: >
       uvicorn supportmesh.api.main:app --host 0.0.0.0 --port 8000
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/v1/health', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
 
   console:
     build:
@@ -36,8 +43,11 @@ services:
     ports:
       - "8501:8501"
     env_file: .env
+    environment:
+      CONSOLE_API_URL: http://api:8000
     depends_on:
-      - api
+      api:
+        condition: service_healthy
     command: >
       streamlit run console/app.py --server.port 8501 --server.address 0.0.0.0
 

@@ -22,6 +22,8 @@ class Settings(BaseSettings):
 
     # --- Core ---
     app_env: str = "local"
+    console_api_url: str = "http://localhost:8000"
+    console_access_key: SecretStr = SecretStr("")
     database_url: SecretStr = SecretStr(
         "postgresql+psycopg://supportmesh:supportmesh@localhost:5433/supportmesh"
     )
@@ -53,6 +55,7 @@ class Settings(BaseSettings):
     max_message_chars: int = 2_000
     max_tool_calls_per_run: int = 6
     graph_recursion_limit: int = 25
+    graph_node_timeout_seconds: float = 60.0
     rate_limit_per_min: int = 20
     daily_ticket_cap: int = 200
 

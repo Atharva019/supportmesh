@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 from enum import StrEnum
-from typing import Any, Literal, TypedDict
+from typing import Any, Literal, Self, TypedDict
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from supportmesh.kb.retriever import RetrievedChunk
 
@@ -51,6 +51,13 @@ class Resolution(BaseModel):
     proposed_actions: list[ProposedAction] = Field(default_factory=list)
     draft_reply: str
     cited_doc_ids: list[str] = Field(default_factory=list)
+    needs_customer_reply: bool = False
+
+    @model_validator(mode="after")
+    def validate_clarification(self) -> Self:
+        if self.needs_customer_reply and (self.proposed_actions or not self.draft_reply.strip()):
+            raise ValueError("A clarification requires a question and an empty action list")
+        return self
 
 
 class CriticVerdict(BaseModel):
@@ -105,6 +112,7 @@ class TicketState(TypedDict):
     ticket_id: str
     customer_id: str
     message: str  # untrusted data
+    is_follow_up: bool
     intent: Intent | None
     urgency: Literal["low", "medium", "high"] | None
     sentiment: Literal["negative", "neutral", "positive"] | None
@@ -118,6 +126,7 @@ class TicketState(TypedDict):
     approval: Literal["not_needed", "pending", "approved", "rejected"]
     executed: list[ExecutedAction]
     final_reply: str | None
+    awaiting_customer: bool
     outcome: Literal["resolved", "escalated"] | None
     escalation_reason: str | None
     error: str | None

@@ -14,7 +14,7 @@ from __future__ import annotations
 import logging
 import sys
 import uuid
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 from enum import Enum
 from typing import Any
 
@@ -100,6 +100,7 @@ async def record_ticket_event(
         node=node,
         event=event,
         payload_json=safe_payload,
+        created_at=datetime.now(UTC),
     )
     session.add(row)
     await session.flush()

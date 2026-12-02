@@ -11,10 +11,11 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 from langchain_core.messages import AIMessage, BaseMessage
 from langchain_core.runnables import RunnableConfig
+from pydantic import ValidationError
 
 from supportmesh.agents.critic import _run_deterministic_checks
 from supportmesh.db.models import Order, OrderItem
-from supportmesh.graph import build_support_graph, make_initial_state
+from supportmesh.graph import _wrap_node, build_support_graph, make_initial_state
 from supportmesh.kb.retriever import RetrievedChunk
 from supportmesh.llm import FakeToolCallingChatModel
 from supportmesh.state import (
@@ -77,6 +78,146 @@ def _fake_model(payload_json: str) -> FakeToolCallingChatModel:
             usage_metadata={"input_tokens": 10, "output_tokens": 10, "total_tokens": 20},
         )
     )
+
+
+@pytest.mark.asyncio
+async def test_wrapped_node_persists_start_and_completion_events_immediately() -> None:
+    trace_session = AsyncMock()
+    trace_context = MagicMock()
+    trace_context.__aenter__ = AsyncMock(return_value=trace_session)
+    trace_context.__aexit__ = AsyncMock(return_value=None)
+    trace_session_maker = MagicMock(return_value=trace_context)
+    node_fn = AsyncMock(return_value={"outcome": "resolved"})
+
+    with patch("supportmesh.graph.record_ticket_event", new_callable=AsyncMock) as record_event:
+        wrapped = _wrap_node(
+            "resolver",
+            node_fn,
+            1.0,
+            session=_make_fake_session(),
+            session_lock=asyncio.Lock(),
+            record_events=True,
+            trace_session_maker=trace_session_maker,
+        )
+        result = await wrapped(
+            make_initial_state(ticket_id="T-TRACE", customer_id="C-1001", message="Track my order")
+        )
+
+    assert result == {"outcome": "resolved"}
+    assert [call.kwargs["event"] for call in record_event.await_args_list] == [
+        "node_started",
+        "resolver_completed",
+    ]
+    assert trace_session.commit.await_count == 2
+
+
+@pytest.mark.asyncio
+async def test_model_clarification_uses_the_critic_approved_question() -> None:
+    question = "Which order would you like to check?"
+    triage_llm = _fake_model(
+        TriageOutput(
+            intent=Intent.ORDER_STATUS, urgency="low", sentiment="neutral"
+        ).model_dump_json()
+    )
+    resolver_llm = _fake_model(
+        Resolution(draft_reply=question, needs_customer_reply=True).model_dump_json()
+    )
+    respond = MagicMock(side_effect=AssertionError("The approved question is already complete"))
+    graph = build_support_graph(
+        _make_fake_session(),
+        triage_llm=triage_llm,
+        resolver_llm=resolver_llm,
+        critic_llm=FakeToolCallingChatModel(),
+        respond_llm=FakeToolCallingChatModel(responder=respond),
+        enable_retrieval=False,
+    )
+    result = await graph.ainvoke(
+        make_initial_state(ticket_id="T-QUESTION", customer_id="C-1", message="Track my order.")
+    )
+    assert result["critic"] is not None and result["critic"].passed
+    assert result["awaiting_customer"] is True
+    assert result["final_reply"] == question
+    assert not result["executed"]
+    respond.assert_not_called()
+
+
+def test_resolution_cannot_request_clarification_and_propose_a_write() -> None:
+    with pytest.raises(ValidationError, match="empty action list"):
+        Resolution(
+            draft_reply="Which order?",
+            needs_customer_reply=True,
+            proposed_actions=[ProposedAction(type="cancel_order", order_id="O-5001")],
+        )
+
+
+@pytest.mark.asyncio
+async def test_damaged_item_without_order_id_returns_clarification_without_model_calls() -> None:
+    triage_llm = _fake_model(
+        TriageOutput(
+            intent=Intent.DAMAGED_ITEM, urgency="low", sentiment="negative"
+        ).model_dump_json()
+    )
+    respond = MagicMock(
+        side_effect=AssertionError("Clarification needs no additional model calls")
+    )
+    unused_model = FakeToolCallingChatModel(responder=respond)
+    graph = build_support_graph(
+        _make_fake_session(),
+        triage_llm=triage_llm,
+        resolver_llm=unused_model,
+        critic_llm=unused_model,
+        respond_llm=unused_model,
+        enable_retrieval=False,
+    )
+    result = await graph.ainvoke(
+        make_initial_state(
+            ticket_id="T-CLARIFY", customer_id="C-1", message="My order arrived broken."
+        )
+    )
+
+    assert result["error"] is None
+    assert result["outcome"] == "resolved"
+    assert "Please share your order ID" in (result["final_reply"] or "")
+    assert result["executed"] == []
+    assert result["resolution"] is not None
+    assert result["resolution"].proposed_actions == []
+    respond.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_resolver_timeout_returns_escalation_without_calling_response_model() -> None:
+    triage_llm = _fake_model(
+        TriageOutput(
+            intent=Intent.ORDER_STATUS, urgency="low", sentiment="neutral"
+        ).model_dump_json()
+    )
+    respond = MagicMock(side_effect=AssertionError("Escalations must not call the response model"))
+
+    async def wait_forever(_state: Any) -> dict[str, Any]:
+        await asyncio.Event().wait()
+        return {}
+
+    with patch("supportmesh.graph.make_resolver_node", return_value=wait_forever):
+        graph = build_support_graph(
+            _make_fake_session(),
+            triage_llm=triage_llm,
+            resolver_llm=FakeToolCallingChatModel(),
+            critic_llm=FakeToolCallingChatModel(),
+            respond_llm=FakeToolCallingChatModel(responder=respond),
+            enable_retrieval=False,
+            node_timeout_seconds=0.1,
+        )
+        result = await graph.ainvoke(
+            make_initial_state(ticket_id="T-TIMEOUT", customer_id="C-1", message="Track my order")
+        )
+
+    assert result["error"] == "resolver_timeout"
+    assert result["outcome"] == "escalated"
+    assert result["final_reply"] == (
+        "Your ticket has been escalated to a human support specialist for review."
+    )
+    assert result["executed"] == []
+    respond.assert_not_called()
 
 
 @pytest.mark.asyncio

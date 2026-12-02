@@ -4,13 +4,29 @@
 
 ## Current status
 
-- **Current phase:** 5 (complete)
-- **Last updated:** 2026-11-30
+- **Current phase:** 6 (in progress)
+- **Last updated:** 2026-12-02
 - **Blocked on:** nothing
+
+## Recent work
+
+- 2026-12-02: Fixed escalation on clear damaged-item refund requests. The resolver checks the customer's order and refund eligibility before creating a proposal for an explicit full-refund request. The critic v2 prompt uses structured tool evidence and checks grounded facts with positive wording. In the live Streamlit smoke `T-04173ce1a35b`, local Ollama `qwen3.5:9b` reached human approval, the button resumed the same ticket, and the chat confirmed the simulated ₹6,400 refund. This smoke used disposable Postgres.
+- 2026-12-02: Added **Approve and continue** and **Reject and escalate** to pending tickets, configured a separate sandbox approver token, and made successful approvals append a confirmation based on the executed action. Ruff, formatting, Pyright, and all 74 tests passed. A running Streamlit instance confirmed the ₹6,400 refund and customer reply on the same ticket using a disposable local API and fake models. The Ollama smoke escalated after a resolver timeout before reaching approval.
+- 2026-12-02: Fixed repeated order-ID prompts on damaged-item tickets. Follow-ups explain where to find the ID, distinguish customer IDs, and escalate when the same guidance would repeat. Removed the live agent trace and event polling from the console. The audit endpoint still serves redacted events. All 74 tests, Ruff, and Pyright passed. Local Qwen reproduced the corrected conversation through handoff, and a running Streamlit check verified the reply input and two-request polling.
+- 2026-12-02: Added two-way ticket conversations to the console and API. Customers can answer the bot's questions on the same ticket, and the next run uses the original request and recent conversation. The transcript uses existing redacted ticket events. Follow-ups keep the existing refund approval path and reject stale or duplicate submissions. The isolated suite passed all 73 tests, including restart, wrong-customer order, corrected reply, and approval.
+- 2026-12-02: Local Qwen sandbox smoke `T-f6cb0d6e37c4` requested an order ID in 12.3 seconds and sent the verified ₹6,400 damaged-item refund for human approval 81.5 seconds after the reply. The existing critic reported a passing verdict alongside a false `polite_and_scoped` flag. No refund was executed in the live-model smoke. The running Streamlit reply control passed against a mock API, and the updated local API and console health checks passed.
+- 2026-12-02: Local traces showed two damaged-item tickets without order IDs hit the old 300-second resolver limit and finished after 332–336 seconds. On the newer settings, the first reproduction still escalated after Ollama stopped responding during its second resolver call. Damaged-item tickets without an order ID now get a deterministic clarification reply with no proposed actions. Other resolver requests use the v3 prompt to reduce unnecessary lookups. Escalation replies now use a template.
+- 2026-12-02: With Ollama `qwen3.5:9b`, local API smoke ticket `T-962887c41ad1` asked for the order ID within 24.2 seconds as measured by polling. The console health check passed. Ruff, formatting, Pyright, and all 70 tests passed. Integration tests ran against disposable local Postgres.
+- 2026-12-02: Applied the Ollama HTTP inactivity timeout through its client configuration, capped generation at 512 tokens per call, and lowered the graph node deadline from 300 to 60 seconds. A local Qwen smoke ticket resolved in 146.6 seconds.
+
+- 2026-12-01: Fixed console ticket detail polling and added a reply card plus a live agent trace that refreshes every 3 seconds. Node start/completion audit events now commit independently so the console can see them during a run.
+- 2026-12-01: Real local API smoke ticket `T-578ad2c61faf` showed live `node_started` events and a completed resolver, then the Qwen critic exceeded the prior 180-second budget. The API returned a reply with a fail-closed escalation. Raised the local/default per-node budget to 300 seconds; restart the backend to load this setting.
+- 2026-12-01: Ruff, formatting, Pyright, the focused live-trace persistence unit test, and a Streamlit AppTest render passed. The broader graph unit file was stopped after it stalled against the configured local model; it was not counted as passing.
+- 2026-12-01: Diagnosed console 429s: the previous 3-second fragment made 40 status/trace requests per minute against a 20-request API-key limit. Changed polling to 12 seconds (about 10 requests/minute). Verified local development uses Ollama `qwen3.5:9b`, not Gemini.
 
 ## Next action
 
-Wait for approval before starting Phase 6: Console, hardening and deploy.
+Configure Neon and Render from `render.yaml`, deploy the free services, run the hosted smoke test, and record the demo. Do not add a paid LLM provider without a separate human decision.
 
 ## Phase checklist
 
@@ -62,11 +78,22 @@ Wait for approval before starting Phase 6: Console, hardening and deploy.
 - [x] README results table filled with run links
 
 ### Phase 6: Console, hardening, deploy
-- [ ] Streamlit console
-- [ ] Dockerfile + deploy workflow
+- [x] Streamlit console with access-key gate, conversation, ticket status, and approval controls
+- [x] Non-root runtime Dockerfile, Compose API/console services, health check, Render Blueprint and post-CI deploy hook workflow
+- [x] README pitch, architecture, results, quickstart and limitations sections
 - [ ] Hosted demo + smoke test
-- [ ] Security checklist verified
-- [ ] README polish + demo recording
+- [ ] Security checklist fully verified in CI and on the hosted demo
+- [ ] Demo recording
+
+#### Phase 6 security checklist
+- [x] API key and separate approver-token checks, rate limit and message cap covered by existing API security tests
+- [x] Customer-scoped read tools, write-tool import boundary, prompt-injection and PII-redaction controls covered by existing security tests/evals
+- [x] Idempotent writes and approval replay covered by existing integration tests
+- [x] Runtime image built; verified UID/GID 999 (`supportmesh`); `.dockerignore` excludes `.env`
+- [x] Hosted blueprint defaults to fake LLM/embeddings and caps tickets per day at 50
+- [x] Local `pip-audit` found no known vulnerabilities in installed dependencies (the local, unpublished `supportmesh` package was skipped)
+- [ ] Gitleaks and all CI jobs pass on GitHub; workflow is configured but no pushed run is available in this session
+- [ ] Demo retention cleanup for tickets older than 30 days is not automated yet
 
 ## Decisions log
 
@@ -77,8 +104,10 @@ Wait for approval before starting Phase 6: Console, hardening and deploy.
 | 2026-11-29 | `EMBEDDING_PROVIDER=fake` default in `config.py` (with `ollama` supported) | Allows offline/CI seed and retrieval tests without Ollama running |
 | 2026-11-30 | `LLM_PROVIDER=fake` default in `config.py`; `seed.py` anchors relative day offsets to UTC noon today | Allows reproducible offline/CI evals without Ollama or paid keys yet; boundary day offsets never rot |
 | 2026-11-30 | Phase 5 comparisons use the deterministic fake LLM and fake embeddings | Runs finish in seconds without paid calls; results are harness checks, not claims about a real model |
+| 2026-12-01 | Phase 6 hosting target is Render + Neon, using free plans | Selected by the human; deployment remains opt-in via Render secrets and no paid provider is configured |
+| 2026-12-01 | Render demo defaults to fake LLM and embeddings with a 50-ticket daily cap | Avoids paid model calls until the human selects a provider and configures a spend limit |
 
-Seeded decisions awaiting human input (see `docs/design.md` §10): default model for local dev, default model for hosted demo, embedding model, MCP stretch in or out, hosting option (A or B in `docs/deploy.md`).
+Seeded decisions awaiting human input (see `docs/design.md` §10): default model for local dev, hosted model if desired, embedding model, and MCP stretch in or out. Hosting choice A is resolved.
 
 ## Versions used
 
@@ -87,13 +116,16 @@ Record the exact versions the agent actually installed and the docs it relied on
 | Package / tool | Version | Notes |
 |---|---|---|
 | Python | 3.12.13 | Managed via `uv` |
-| langgraph | 1.2.24 | |
+| langgraph | 1.2.24 | [Graph API](https://docs.langchain.com/oss/python/langgraph/graph-api) and [persistence](https://docs.langchain.com/oss/python/langgraph/persistence) for clarification and follow-up turns |
 | langchain | 1.5.2 | |
 | langgraph-checkpoint-postgres | 3.2.1 | |
 | fastapi | 0.165.0 | |
+| streamlit | 1.67.0 | Phase 6 console |
+| uv | 0.12.1 | Lockfile and container build |
 | sqlalchemy | 2.1.9 | |
 | pgvector (extension) | pg16 (`pgvector/pgvector:pg16`) | Python `pgvector==0.5.1` |
-| LLM model (local) | | |
+| langchain-ollama / ollama | 1.2.0 / 0.6.3 | Verified against installed adapter and client |
+| LLM model (local) | qwen3.5:9b | Local timeout smoke test |
 | LLM model (demo) | | |
 
 ## Eval results
@@ -169,3 +201,15 @@ Append one entry per session.
 - **Tests / checks run and result:** Five systems ran on all 40 dev and all 60 test tickets; the frozen-split checksum test passed. `ruff check .`, `ruff format --check .` (80 files), and Pyright (0 errors) passed; `pytest -q` passed (66 tests).
 - **Open questions for the human:** None for Phase 5. Fake-model results do not predict real-LLM performance.
 - **Next action:** Wait for approval before Phase 6.
+
+### 2026-12-01 / Phase 6 (in progress)
+- **Done:** Implemented a Streamlit ticket console with constant-time access-key gate, ticket submission/status, approve/reject using the separate approver token, and redacted audit events. Added `CONSOLE_API_URL` and `CONSOLE_ACCESS_KEY` central settings, locked Streamlit 1.67.0, shared multi-stage non-root Docker image, API/console Compose services, Render + Neon free-plan Blueprint, post-CI Render deploy hook workflow, CI dependency/secret scans and image build, and README limitations/quickstart updates. Human selected Render + Neon. Hosted blueprint uses fake providers and caps the demo at 50 tickets per day.
+- **Tests / checks run and result:** Ruff lint passed; Ruff format check passed (80 files); Pyright reported 0 errors; pytest passed (66 tests); Compose and deployment YAML parsed; `git diff --check` passed; Docker image built and runtime verification reported UID/GID 999 (`supportmesh`) and Streamlit 1.67.0; local `pip-audit` found no known vulnerabilities and skipped only the unpublished local package. Gitleaks/GitHub workflow has not run on a pushed branch.
+- **Open questions for the human:** Configure the Neon database and Render service secrets, then provide deployed API and console URLs for smoke test and recording. Hosted LLM provider remains unselected; no paid service is configured.
+- **Next action:** Provision the free services, enable pgvector, run migration and seed from a trusted local machine, configure secrets, then deploy and smoke test.
+
+### 2026-12-01 / Phase 6 local-model trace run
+- **Done:** Configured the ignored local `.env` to use Ollama `qwen3.5:9b` and `GRAPH_NODE_TIMEOUT_SECONDS=90`; added a 30-second default node-timeout setting for the API; disabled SQLAlchemy echo because bound SQL values include ticket text; stamped audit events with UTC application timestamps so multi-node runs sort chronologically. Ran ticket `T-f93ccf6df991` through local FastAPI + Ollama: resolved policy question, critic passed, no proposed write actions, 8 ordered events. Local embeddings remain fake to match the existing 384-dimensional vector index.
+- **Tests / checks run and result:** Ruff lint passed; Ruff format check passed (80 files); Pyright reported 0 errors; redaction + metrics unit tests passed (9). Local API health and Streamlit returned HTTP 200. A real-model run with the default 30-second node budget and smaller-model trials exposed resolver/grounding failures that escalated without executing writes. The complete unit suite did not finish in this environment; the HITL integration fixture was not run because it deletes/reseeds the configured local ticket database. `git diff --check` passed.
+- **Open questions for the human:** None for the local run. The hosted demo still needs Neon/Render configuration and a hosted smoke test.
+- **Next action:** Provision the free services, enable pgvector, run migration and seed from a trusted local machine, configure secrets, then deploy and smoke test.

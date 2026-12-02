@@ -153,7 +153,7 @@ Suggested pace for a solo builder: 2 to 4 days per phase, about 3 weeks total. C
 **Goal:** a live, safe demo and a polished repo.
 
 **Tasks**
-- Streamlit console per `docs/design.md` §7: submit tickets, list, view trace, approve or reject.
+- Streamlit console per `docs/design.md` §7: submit and list tickets, follow the conversation, and approve or reject actions.
 - Dockerfile, compose `api` and `console` services, `deploy.yml`, hosted demo per `docs/deploy.md`.
 - Security checklist from `docs/security.md` verified and ticked in `docs/progress.md`.
 - README polish: architecture diagram, results, GIF or short video of the demo, limitations section.

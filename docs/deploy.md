@@ -17,13 +17,15 @@ All variables are read in `src/supportmesh/config.py`. Keep `.env.example` in sy
 | Variable | Example / default | Required | Notes |
 |---|---|---|---|
 | `APP_ENV` | `local` / `ci` / `demo` | yes | |
+| `CONSOLE_API_URL` | `http://localhost:8000` | no | API base URL reachable by the Streamlit process |
+| `CONSOLE_ACCESS_KEY` | local secret | yes for console | Password gate for the browser-facing console |
 | `DATABASE_URL` | `postgresql+psycopg://user:pass@host:5432/supportmesh` | yes | |
-| `LLM_PROVIDER` | `ollama`, `google_genai`, `openai`, `anthropic` | yes | |
+| `LLM_PROVIDER` | `fake`, `ollama`, `google_genai`, `openai`, `anthropic` | yes | `fake` makes no provider calls |
 | `LLM_MODEL` | provider-specific | yes | Must support tool calling and structured output |
 | `TRIAGE_MODEL` | falls back to `LLM_MODEL` | no | Cheaper model for triage |
-| `EMBEDDING_PROVIDER` / `EMBEDDING_MODEL` | | yes | Vector dimension must match the migration |
+| `EMBEDDING_PROVIDER` / `EMBEDDING_MODEL` | `fake` or provider-specific | yes | Vector dimension must match the migration |
 | `OLLAMA_BASE_URL` | `http://localhost:11434` | local only | |
-| `LLM_API_KEY` | | demo | Provider key; use the provider's standard var name if the SDK requires it |
+| `LLM_API_KEY` | | hosted provider only | Provider key; use the provider's standard var name if the SDK requires it |
 | `LANGSMITH_TRACING` | `true` / `false` | no | |
 | `LANGSMITH_API_KEY` | | if tracing | |
 | `LANGSMITH_PROJECT` | `supportmesh-dev` | no | Separate project per env |
@@ -33,6 +35,7 @@ All variables are read in `src/supportmesh/config.py`. Keep `.env.example` in sy
 | `MAX_MESSAGE_CHARS` | `2000` | no | |
 | `MAX_TOOL_CALLS_PER_RUN` | `6` | no | |
 | `GRAPH_RECURSION_LIMIT` | `25` | no | |
+| `GRAPH_NODE_TIMEOUT_SECONDS` | `60` | no | Wall-clock deadline per graph node |
 | `RATE_LIMIT_PER_MIN` | `20` | no | Per API key |
 | `DAILY_TICKET_CAP` | `200` | demo | Cost guard |
 
@@ -41,14 +44,28 @@ All variables are read in `src/supportmesh/config.py`. Keep `.env.example` in sy
 ```bash
 cp .env.example .env
 docker compose up -d db
-uv sync
+uv sync --extra dev
 uv run alembic upgrade head
 uv run python -m supportmesh.seed
-uv run uvicorn supportmesh.api.main:app --reload --port 8000
-uv run streamlit run console/app.py
+docker compose up --build -d api console
 ```
 
-`docker-compose.yml` should define at least: `db` (Postgres 16 image with pgvector), `api`, `console`. The `api` and `console` services are optional for day-to-day development but must work with `docker compose up`.
+Open the console at `http://localhost:8501`. The Docker Compose console points to
+the API service by its internal name; a locally launched Streamlit process uses
+`CONSOLE_API_URL` (default `http://localhost:8000`). The console lists tickets
+submitted in the current browser session. API keys and the approver token remain
+server-side in the console process environment. The console also requires its
+own `CONSOLE_ACCESS_KEY` before displaying tickets or approval controls.
+Set a separate random `APPROVER_TOKEN` to the same value in both services and restart
+them after changing it.
+For tickets that pause for review, choose **Approve and continue** to resume the
+ticket and see the outcome in the same conversation, or **Reject and escalate**
+to hand it off for human review.
+
+`docker-compose.yml` defines `db` (Postgres 16 image with pgvector), `api`, and
+`console`. The API and console use the same image with separate commands. The API
+health check calls `/v1/health`; both app services run as the unprivileged
+`supportmesh` user.
 
 ## 4. Docker image
 
@@ -66,7 +83,7 @@ uv run streamlit run console/app.py
 3. `ruff check`, `ruff format --check`.
 4. `pyright`.
 5. `pytest -q` with a Postgres + pgvector service container (no real LLM calls).
-6. Dependency audit and secret scan.
+6. `pip-audit` scans the installed locked environment; Gitleaks scans repository history for secrets.
 7. Build the Docker image (no push on PRs).
 
 `.github/workflows/evals-manual.yml` (manual dispatch): runs the eval harness on the `dev` split against a chosen provider, uploads the metrics JSON as an artifact. Never run paid evals automatically on every push.
@@ -77,7 +94,21 @@ uv run streamlit run console/app.py
 
 Pick one path and record the choice in `docs/progress.md`. Verify current free-tier limits before committing, as they change.
 
-**Option A (simple, low cost):** Render web service from the Dockerfile, plus Neon (or Supabase) Postgres with the `vector` extension enabled. Streamlit console on Streamlit Community Cloud or a second Render service, pointed at the API URL.
+**Selected: Option A (Render + Neon).** `render.yaml` defines free Render API
+and console services built from the shared Dockerfile; configure a Neon Postgres
+URL with pgvector enabled. The console is gated by `CONSOLE_ACCESS_KEY`, and it
+uses a separate approver token when posting approvals. The Render free web
+services spin down after 15 minutes idle and can take about a minute to wake.
+Neon's free plan currently includes 100 compute-hours and 1 GB per project; the
+compute suspends after 5 minutes idle. Check the providers' live pages before
+creating resources because terms can change: [Render free services](https://render.com/docs/free),
+[Neon pricing](https://neon.com/pricing), [Neon pgvector](https://neon.com/docs/extensions/pgvector).
+
+Provisioning is a human step. Set secrets in Render, configure the Neon database
+and `vector` extension, then run migrations and seed from a trusted local machine
+using the Neon connection string. The demo blueprint starts with the fake model
+and fake embeddings, so it makes no model-provider calls. Add a hosted model only
+after selecting a provider and setting its spend limit.
 
 **Option B (Google ecosystem):** Cloud Run for API and console, Cloud SQL for Postgres with pgvector or a managed external Postgres, Secret Manager for secrets. More setup and a higher cost floor.
 

@@ -14,9 +14,25 @@ from pydantic import ValidationError
 from supportmesh.llm import FakeToolCallingChatModel
 from supportmesh.observability import get_logger, log_node_trace
 from supportmesh.prompts import load_prompt
-from supportmesh.state import RespondOutput, TicketState
+from supportmesh.state import ExecutedAction, RespondOutput, TicketState
 
 logger = get_logger(__name__)
+
+_ESCALATION_REPLY = "Your ticket has been escalated to a human support specialist for review."
+
+
+def _approved_action_reply(action: ExecutedAction) -> str:
+    rupees, paise = divmod(action.amount_paise, 100)
+    amount = f"₹{rupees:,}.{paise:02d}"
+    if action.type == "issue_refund":
+        reply = f"We issued a refund of {amount} for order {action.order_id}."
+    elif action.type == "issue_credit":
+        reply = f"We added {amount} in credit to your account."
+    else:
+        reply = f"We cancelled order {action.order_id}."
+    if action.reference_id and action.type in {"issue_credit", "issue_refund"}:
+        reply += f" Reference: {action.reference_id}."
+    return reply
 
 
 def default_respond_fake_responder(
@@ -35,10 +51,7 @@ def default_respond_fake_responder(
     draft_reply = str(payload.get("draft_reply") or "").strip()
 
     if outcome == "escalated":
-        reply = (
-            "I have escalated your ticket to a human support specialist who will review "
-            "your request and follow up shortly."
-        )
+        reply = _ESCALATION_REPLY
     elif draft_reply:
         reply = draft_reply
     else:
@@ -75,9 +88,28 @@ def make_respond_node(
     async def respond_node(state: TicketState) -> dict[str, Any]:
         start = time.perf_counter()
         outcome = state.get("outcome") or "escalated"
+        if outcome == "escalated":
+            log_node_trace(
+                logger,
+                ticket_id=state["ticket_id"],
+                node="respond",
+                inputs={"outcome": outcome},
+                outputs={"final_reply": _ESCALATION_REPLY},
+                latency_ms=(time.perf_counter() - start) * 1000.0,
+                tokens=0,
+            )
+            return {"final_reply": _ESCALATION_REPLY}
+
         resolution = state.get("resolution")
+        if resolution is not None and resolution.needs_customer_reply:
+            return {"final_reply": resolution.draft_reply, "awaiting_customer": True}
+
+        actions = state.get("executed") or []
+        if state.get("approval") == "approved" and actions and all(a.success for a in actions):
+            return {"final_reply": " ".join(_approved_action_reply(action) for action in actions)}
+
         draft_reply = resolution.draft_reply if resolution is not None else ""
-        executed = [e.model_dump() for e in state.get("executed", [])]
+        executed = [action.model_dump() for action in actions]
 
         payload = json.dumps(
             {
@@ -112,12 +144,7 @@ def make_respond_node(
                 break
 
         if not final_reply:
-            if outcome == "escalated":
-                final_reply = (
-                    "I have escalated your ticket to a human support specialist for review."
-                )
-            else:
-                final_reply = draft_reply or "Your request has been reviewed."
+            final_reply = draft_reply or "Your request has been reviewed."
 
         latency_ms = (time.perf_counter() - start) * 1000.0
         log_node_trace(

@@ -2,18 +2,20 @@
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import AsyncIterator
 from typing import Any
 
 import pytest
 import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
-from langchain_core.messages import AIMessage, BaseMessage
+from langchain_core.messages import AIMessage, BaseMessage, ToolMessage
 from langgraph.types import Command
 from pydantic import SecretStr
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
+from supportmesh.agents.resolver import default_resolver_fake_responder
 from supportmesh.api.main import create_app
 from supportmesh.config import Settings, get_settings
 from supportmesh.db.models import Refund
@@ -102,6 +104,175 @@ async def clean_seeded_db() -> AsyncIterator[None]:
         await seed_database(session, commit=False)
     await engine.dispose()
     yield
+
+
+@pytest.mark.asyncio
+async def test_customer_follow_up_continues_ticket_and_preserves_approval(
+    clean_seeded_db: None,
+) -> None:
+    settings = _make_settings()
+    api_headers = {"X-API-Key": "test-api-key-1"}
+    app1 = create_app(settings=settings)
+    async with (
+        app1.router.lifespan_context(app1),
+        AsyncClient(transport=ASGITransport(app=app1), base_url="http://test") as client,
+    ):
+        created = await client.post(
+            "/v1/tickets",
+            json={
+                "customer_id": "C-1001",
+                "message": "My order arrived damaged. Could you refund it?",
+            },
+            headers=api_headers,
+        )
+        assert created.status_code == 202
+        path = f"/v1/tickets/{created.json()['ticket_id']}"
+        first = await client.get(f"{path}/conversation", headers=api_headers)
+        assert first.status_code == 200
+        question = first.json()
+        assert question["reply_to"]
+        assert "share your order ID" in question["messages"][-1]["text"]
+
+    def wrong_units(messages: list[BaseMessage], tools: list[dict[str, Any]]) -> AIMessage:
+        message = default_resolver_fake_responder(messages, tools)
+        if message.tool_calls:
+            return message
+        resolution = Resolution.model_validate_json(str(message.content))
+        for action in resolution.proposed_actions:
+            action.amount_paise //= 100
+            action.is_damaged = False
+        return AIMessage(content=resolution.model_dump_json())
+
+    app2 = create_app(
+        settings=settings,
+        llm_overrides={"resolver_llm": FakeToolCallingChatModel(responder=wrong_units)},
+    )
+    async with (
+        app2.router.lifespan_context(app2),
+        AsyncClient(transport=ASGITransport(app=app2), base_url="http://test") as client,
+    ):
+        wrong_order = await client.post(
+            f"{path}/conversation",
+            headers=api_headers,
+            json={"reply_to": question["reply_to"], "message": "O-5003"},
+        )
+        assert wrong_order.status_code == 202
+        second = (await client.get(f"{path}/conversation", headers=api_headers)).json()
+        assert second["reply_to"] and second["reply_to"] != question["reply_to"]
+        assert "couldn't find that order on your account" in second["messages"][-1]["text"]
+        stale = await client.post(
+            f"{path}/conversation",
+            headers=api_headers,
+            json={"reply_to": question["reply_to"], "message": "O-5002"},
+        )
+        assert stale.status_code == 409
+        reply = {"reply_to": second["reply_to"], "message": "O-5002"}
+        accepted, duplicate = await asyncio.gather(
+            client.post(f"{path}/conversation", headers=api_headers, json=reply),
+            client.post(f"{path}/conversation", headers=api_headers, json=reply),
+        )
+        assert sorted([accepted.status_code, duplicate.status_code]) == [202, 409]
+        ticket = (await client.get(path, headers=api_headers)).json()
+        assert ticket["status"] == "pending_approval"
+        proposed = ticket["pending_action"]["proposed_actions"][0]
+        assert proposed["order_id"] == "O-5002"
+        assert proposed["amount_paise"] == 640_000
+        assert proposed["is_damaged"] is True
+        approval = await client.post(
+            f"{path}/approval",
+            headers={"X-Approver-Token": "test-approver-token-1"},
+            json={"decision": "approve"},
+        )
+        assert approval.status_code == 200
+        assert approval.json()["status"] == "resolved"
+        final = (await client.get(f"{path}/conversation", headers=api_headers)).json()
+        assert final["reply_to"] is None
+        assert [message["role"] for message in final["messages"]] == ["customer", "assistant"] * 3
+        assert final["messages"][-2]["text"] == "O-5002"
+        final_reply = final["messages"][-1]["text"]
+        assert final_reply == approval.json()["reply"]
+        assert "issued a refund of ₹6,400.00 for order O-5002" in final_reply
+
+
+@pytest.mark.asyncio
+async def test_first_message_with_explicit_damaged_order_refund_reaches_approval(
+    clean_seeded_db: None,
+) -> None:
+    calls: list[list[str | None]] = []
+
+    def resolve(messages: list[BaseMessage], tools: list[dict[str, Any]]) -> AIMessage:
+        calls.append([message.name for message in messages if isinstance(message, ToolMessage)])
+        return default_resolver_fake_responder(messages, tools)
+
+    app = create_app(
+        settings=_make_settings(),
+        llm_overrides={"resolver_llm": FakeToolCallingChatModel(responder=resolve)},
+    )
+    async with (
+        app.router.lifespan_context(app),
+        AsyncClient(
+            transport=ASGITransport(app=app),
+            base_url="http://test",
+            headers={"X-API-Key": "test-api-key-1"},
+        ) as client,
+    ):
+        created = await client.post(
+            "/v1/tickets",
+            json={
+                "customer_id": "C-1001",
+                "message": "My item from order O-5002 arrived damaged. Please issue a refund.",
+            },
+        )
+        assert created.status_code == 202
+        ticket = (await client.get(f"/v1/tickets/{created.json()['ticket_id']}")).json()
+        assert ticket["status"] == "pending_approval"
+        assert ticket["pending_action"]["proposed_actions"][0]["amount_paise"] == 640_000
+    assert calls == []
+
+
+@pytest.mark.asyncio
+async def test_damaged_ticket_handles_missing_order_id_without_repeating_itself(
+    clean_seeded_db: None,
+) -> None:
+    app = create_app(settings=_make_settings())
+    async with (
+        app.router.lifespan_context(app),
+        AsyncClient(
+            transport=ASGITransport(app=app),
+            base_url="http://test",
+            headers={"X-API-Key": "test-api-key-1"},
+        ) as client,
+    ):
+        created = await client.post(
+            "/v1/tickets",
+            json={"customer_id": "C-1001", "message": "My item arrived damaged."},
+        )
+        assert created.status_code == 202
+        path = f"/v1/tickets/{created.json()['ticket_id']}"
+        conversation = (await client.get(f"{path}/conversation")).json()
+
+        for message, expected in (
+            ("I lost my order ID", "order confirmation email"),
+            ("order ID: C-0001", "Customer IDs start with C-"),
+        ):
+            response = await client.post(
+                f"{path}/conversation",
+                json={"reply_to": conversation["reply_to"], "message": message},
+            )
+            assert response.status_code == 202
+            conversation = (await client.get(f"{path}/conversation")).json()
+            assert expected in conversation["messages"][-1]["text"]
+            assert conversation["reply_to"]
+
+        response = await client.post(
+            f"{path}/conversation",
+            json={"reply_to": conversation["reply_to"], "message": "I still can't find it."},
+        )
+        assert response.status_code == 202
+        conversation = (await client.get(f"{path}/conversation")).json()
+        assert conversation["reply_to"] is None
+        assert "human support specialist" in conversation["messages"][-1]["text"]
+        assert (await client.get(path)).json()["status"] == "escalated"
 
 
 @pytest.mark.asyncio
@@ -328,6 +499,8 @@ async def test_audit_trail_redacts_pii(clean_seeded_db: None) -> None:
 
         events_resp = await client.get(f"/v1/tickets/{ticket_id}/events", headers=api_headers)
         assert events_resp.status_code == 200
+        event_times = [event["created_at"] for event in events_resp.json()]
+        assert event_times == sorted(event_times)
         raw_json = events_resp.text
         for secret in (raw_email, raw_phone, raw_card, "12 MG Road"):
             assert secret not in raw_json

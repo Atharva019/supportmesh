@@ -161,8 +161,8 @@ def _write_results(
             if system == "baseline"
             else {
                 "triage": "triage-v1",
-                "resolver": "resolver-v2",
-                "critic": "critic-v1",
+                "resolver": "resolver-v4",
+                "critic": "critic-v2",
                 "respond": "respond-v1",
             }
         ),

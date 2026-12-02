@@ -69,11 +69,15 @@ The KB must also contain realistic **messy cases**: an exception clause for fest
 |---|---|---|
 | `POST /v1/tickets` | `X-API-Key`; `{customer_id, message}` | `202 {ticket_id, status}` |
 | `GET /v1/tickets/{id}` | `X-API-Key` | `{status, intent, outcome, reply, pending_action}` |
+| `GET /v1/tickets/{id}/conversation` | `X-API-Key` | `{messages: [{role, text}], reply_to}` |
+| `POST /v1/tickets/{id}/conversation` | `X-API-Key`; `{reply_to, message}` | `202 {ticket_id, status}` |
 | `GET /v1/tickets/{id}/events` | `X-API-Key` | ordered audit trail |
 | `POST /v1/tickets/{id}/approval` | `X-Approver-Token`; `{decision: "approve"\|"reject", note}` | `{status}` |
 | `GET /v1/health`, `GET /v1/ready` | none | liveness and readiness |
 
 Ticket statuses: `queued`, `processing`, `pending_approval`, `resolved`, `escalated`, `failed`.
+
+The conversation endpoint returns a redacted transcript. A non-null `reply_to` means the bot needs a customer reply, even though the legacy ticket status marks that turn as `resolved`. The console shows the conversation as waiting for a reply. Each question accepts one follow-up on the same ticket. Follow-ups count toward the daily cap.
 
 Processing runs in a background task inside the API process. A real queue is a non-goal.
 
@@ -90,7 +94,7 @@ Processing runs in a background task inside the API process. A real queue is a n
 │                               │ Proposed: issue_refund ₹6,400    │
 │                               │ Critic: PASS (4/4 checks)        │
 │                               │ [Approve]  [Reject]  note: ____  │
-│                               │ ▸ Agent trace (expand)           │
+│                               │ Conversation and follow-up       │
 └───────────────────────────────┴──────────────────────────────────┘
 ```
 

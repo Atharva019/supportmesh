@@ -18,7 +18,7 @@ from langgraph.graph.state import CompiledStateGraph
 from psycopg.rows import dict_row
 from psycopg_pool import AsyncConnectionPool
 from pydantic import BaseModel, Field
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from supportmesh.agents.approval_gate import make_approval_gate_node
 from supportmesh.agents.critic import make_critic_node
@@ -124,9 +124,16 @@ def _route_after_retrieve(state: TicketState) -> Literal["escalate", "resolver"]
     return "escalate" if state.get("error") else "resolver"
 
 
-def _route_after_resolver(state: TicketState) -> Literal["escalate", "critic"]:
-    if state.get("error") or state.get("resolution") is None:
+def _route_after_resolver(state: TicketState) -> Literal["escalate", "critic", "finish"]:
+    resolution = state.get("resolution")
+    if state.get("error") or resolution is None:
         return "escalate"
+    if (
+        state.get("outcome") == "resolved"
+        and state.get("final_reply")
+        and not (resolution.proposed_actions)
+    ):
+        return "finish"
     return "critic"
 
 
@@ -180,10 +187,47 @@ def _wrap_node(
     session: AsyncSession,
     session_lock: asyncio.Lock,
     record_events: bool,
+    trace_session_maker: async_sessionmaker[AsyncSession] | None,
 ) -> _StateNodeFn:
+    async def _persist_event(*, ticket_id: str, event: str, payload: dict[str, Any]) -> None:
+        if trace_session_maker is None:
+            async with session_lock:
+                await record_ticket_event(
+                    session,
+                    ticket_id=ticket_id,
+                    node=node_name,
+                    event=event,
+                    payload=payload,
+                )
+            return
+
+        async with trace_session_maker() as trace_session:
+            await record_ticket_event(
+                trace_session,
+                ticket_id=ticket_id,
+                node=node_name,
+                event=event,
+                payload=payload,
+            )
+            await trace_session.commit()
+
     async def _wrapped(state: TicketState) -> dict[str, Any]:
         updates: dict[str, Any]
         event_name = f"{node_name}_completed"
+        if record_events:
+            try:
+                await _persist_event(
+                    ticket_id=state["ticket_id"], event="node_started", payload={}
+                )
+            except Exception as exc:
+                logger.warning(
+                    "Failed to record node start event",
+                    extra={
+                        "ticket_id": state["ticket_id"],
+                        "node": node_name,
+                        "error_type": type(exc).__name__,
+                    },
+                )
         try:
             updates = await asyncio.wait_for(fn(state), timeout=timeout_seconds)
         except GraphBubbleUp:
@@ -206,18 +250,17 @@ def _wrap_node(
 
         if record_events:
             try:
-                async with session_lock:
-                    await record_ticket_event(
-                        session,
-                        ticket_id=state["ticket_id"],
-                        node=node_name,
-                        event=event_name,
-                        payload=updates,
-                    )
-            except Exception:
+                await _persist_event(
+                    ticket_id=state["ticket_id"], event=event_name, payload=updates
+                )
+            except Exception as exc:
                 logger.warning(
                     "Failed to record ticket_event",
-                    extra={"ticket_id": state["ticket_id"], "node": node_name},
+                    extra={
+                        "ticket_id": state["ticket_id"],
+                        "node": node_name,
+                        "error_type": type(exc).__name__,
+                    },
                 )
         return updates
 
@@ -239,9 +282,10 @@ def build_support_graph(
     enable_retrieval: bool = True,
     enable_approval_gate: bool = True,
     max_tool_calls: int = 6,
-    node_timeout_seconds: float = 30.0,
+    node_timeout_seconds: float = 60.0,
     checkpointer: Any = None,
     record_events: bool = False,
+    trace_session_maker: async_sessionmaker[AsyncSession] | None = None,
 ) -> CompiledStateGraph[TicketState, Any, TicketState, TicketState]:
     """Build and compile the SupportMesh multi-agent StateGraph."""
     lock = session_lock or asyncio.Lock()
@@ -261,6 +305,7 @@ def build_support_graph(
             session=session,
             session_lock=lock,
             record_events=record_events,
+            trace_session_maker=trace_session_maker,
         )
 
     builder: StateGraph[TicketState, Any, TicketState, TicketState] = StateGraph(TicketState)
@@ -325,7 +370,7 @@ def build_support_graph(
         builder.add_conditional_edges(
             "resolver",
             _route_after_resolver,
-            {"escalate": "escalate", "critic": "critic"},
+            {"escalate": "escalate", "critic": "critic", "finish": END},
         )
         builder.add_conditional_edges(
             "critic",
@@ -341,7 +386,7 @@ def build_support_graph(
         builder.add_conditional_edges(
             "resolver",
             _route_after_resolver,
-            {"escalate": "escalate", "critic": resolver_target},
+            {"escalate": "escalate", "critic": resolver_target, "finish": END},
         )
     if enable_approval_gate:
         builder.add_conditional_edges(
@@ -375,12 +420,14 @@ def make_initial_state(
     ticket_id: str,
     customer_id: str,
     message: str,
+    is_follow_up: bool = False,
 ) -> TicketState:
     """Create a fresh ``TicketState`` with safe defaults."""
     return {
         "ticket_id": ticket_id,
         "customer_id": customer_id,
         "message": message,
+        "is_follow_up": is_follow_up,
         "intent": None,
         "urgency": None,
         "sentiment": None,
@@ -394,6 +441,7 @@ def make_initial_state(
         "approval": "not_needed",
         "executed": [],
         "final_reply": None,
+        "awaiting_customer": False,
         "outcome": None,
         "escalation_reason": None,
         "error": None,

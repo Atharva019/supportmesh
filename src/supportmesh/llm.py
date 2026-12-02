@@ -241,8 +241,8 @@ def _build_single_chat_model(
             model_provider="ollama",
             base_url=settings.ollama_base_url,
             temperature=temperature,
-            timeout=timeout,
-            max_retries=max_retries,
+            client_kwargs={"timeout": timeout},
+            num_predict=512,
             reasoning=False,
         )
 

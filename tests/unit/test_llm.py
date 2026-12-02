@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import pytest
 from langchain_core.messages import AIMessage, HumanMessage
+from langchain_ollama import ChatOllama
 from pydantic import BaseModel
 
 from supportmesh.llm import FakeToolCallingChatModel, FallbackChatModel, get_chat_model
@@ -85,3 +86,11 @@ async def test_fallback_chat_model_recovers_on_primary_error() -> None:
     assert isinstance(struct_res, _SampleOutput)
     assert struct_res.intent == "order_status"
     assert struct_res.score == 9
+
+
+def test_ollama_applies_http_timeout_and_generation_cap() -> None:
+    model = get_chat_model(provider="ollama", model="qwen3.5:9b", timeout=17.0)
+    assert isinstance(model, ChatOllama)
+    assert model.client_kwargs == {"timeout": 17.0}
+    assert model.num_predict == 512
+    assert model.reasoning is False

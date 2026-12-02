@@ -1,0 +1,63 @@
+services:
+  - type: web
+    name: supportmesh-api
+    runtime: docker
+    plan: free
+    region: oregon
+    dockerfilePath: ./docker/Dockerfile
+    dockerContext: .
+    dockerCommand: uvicorn supportmesh.api.main:app --host 0.0.0.0 --port 10000
+    healthCheckPath: /v1/health
+    envVars:
+      - key: APP_ENV
+        value: demo
+      - key: PORT
+        value: "10000"
+      - key: DATABASE_URL
+        sync: false
+      - key: API_KEYS
+        sync: false
+      - key: APPROVER_TOKEN
+        sync: false
+      - key: LLM_PROVIDER
+        value: fake
+      - key: LLM_MODEL
+        value: fake
+      - key: EMBEDDING_PROVIDER
+        value: fake
+      - key: EMBEDDING_MODEL
+        value: fake
+      - key: DAILY_TICKET_CAP
+        value: "50"
+      - key: MAX_MESSAGE_CHARS
+        value: "2000"
+      - key: RATE_LIMIT_PER_MIN
+        value: "20"
+      - key: LANGSMITH_TRACING
+        value: "false"
+
+  - type: web
+    name: supportmesh-console
+    runtime: docker
+    plan: free
+    region: oregon
+    dockerfilePath: ./docker/Dockerfile
+    dockerContext: .
+    dockerCommand: streamlit run console/app.py --server.port 10000 --server.address 0.0.0.0
+    envVars:
+      - key: APP_ENV
+        value: demo
+      - key: PORT
+        value: "10000"
+      - key: CONSOLE_ACCESS_KEY
+        sync: false
+      - key: CONSOLE_API_URL
+        sync: false
+      - key: API_KEYS
+        sync: false
+      - key: APPROVER_TOKEN
+        sync: false
+      - key: DAILY_TICKET_CAP
+        value: "50"
+      - key: MAX_MESSAGE_CHARS
+        value: "2000"

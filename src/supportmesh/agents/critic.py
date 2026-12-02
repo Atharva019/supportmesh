@@ -59,7 +59,7 @@ def default_critic_fake_responder(
         payload = {}
 
     draft_reply = str(payload.get("draft_reply", ""))
-    evidence_text = str(payload.get("evidence_text", ""))
+    evidence_text = json.dumps(payload.get("tool_results", payload.get("evidence_text", "")))
     retrieved_ids = set(payload.get("retrieved_doc_ids", []))
     cited_ids = list(payload.get("cited_doc_ids", []))
     proposed = list(payload.get("proposed_actions", []))
@@ -256,7 +256,7 @@ def make_critic_node(
             model_name=llm.model_name,
         )
 
-    system_prompt = load_prompt("critic_v1.txt")
+    system_prompt = load_prompt("critic_v2.txt")
     structured_llm = effective_llm.with_structured_output(CriticLLMOutput, include_raw=True)
 
     async def critic_node(state: TicketState) -> dict[str, Any]:
@@ -288,9 +288,6 @@ def make_critic_node(
 
         # LLM checks run ONLY if deterministic checks pass
         if det_verdict.passed:
-            evidence_text = "\n".join(
-                json.dumps(tr.output) for tr in state.get("tool_results", []) if tr.ok
-            )
             llm_input = json.dumps(
                 {
                     "draft_reply": resolution.draft_reply,
@@ -300,8 +297,13 @@ def make_critic_node(
                     "retrieved_docs": [
                         {"doc_id": c.doc_id, "text": c.chunk_text}
                         for c in state.get("retrieved", [])
+                        if c.doc_id in resolution.cited_doc_ids
                     ],
-                    "evidence_text": evidence_text,
+                    "tool_results": [
+                        {"tool": tr.tool_name, "result": tr.output}
+                        for tr in state.get("tool_results", [])
+                        if tr.ok
+                    ],
                 }
             )
             messages: list[BaseMessage] = [

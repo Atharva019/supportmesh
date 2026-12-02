@@ -16,6 +16,7 @@ from langchain_core.messages import (
     BaseMessage,
     HumanMessage,
     SystemMessage,
+    ToolCall,
     ToolMessage,
 )
 from langchain_core.tools import tool
@@ -33,11 +34,82 @@ from supportmesh.tools.read_tools import (
     get_shipment_status,
     lookup_order,
 )
+from supportmesh.tools.schemas import OrderInfo
 
 logger = get_logger(__name__)
 
-_ORDER_ID_RE = re.compile(r"\bO-\d+\b")
+_ORDER_ID_RE = re.compile(r"\bO-\d+\b", re.IGNORECASE)
+_CUSTOMER_ID_RE = re.compile(r"\bC-\d+\b", re.IGNORECASE)
 _DOC_ID_RE = re.compile(r"doc_id=([A-Za-z0-9_-]+)")
+_CUSTOM_REFUND_AMOUNT_RE = re.compile(
+    r"\d|[₹%]|\b(?:partial|portion|half|quarter|percent|rupees?|paise|inr|rs)\b",
+    re.IGNORECASE,
+)
+_EXPLICIT_REFUND_REQUEST_RE = re.compile(
+    r"(?:^|[.!?]\s+)please (?:issue (?:me )?a refund|refund (?:it|(?:my|this) order))"
+    r"\.?\s*$",
+    re.IGNORECASE,
+)
+_MISSING_DAMAGED_ORDER_REPLY = (
+    "I'm sorry your item arrived damaged. Please share your order ID so we can check "
+    "the order and help with the next steps."
+)
+_FIND_ORDER_ID_REPLY = (
+    "You can find the order ID in your order confirmation email or order history. "
+    "It starts with O-. If you still can't find it, tell me and I'll hand this to support."
+)
+_CUSTOMER_ID_REPLY = (
+    "Customer IDs start with C-. The order ID starts with O- and appears in your order "
+    "confirmation email or order history. Can you share that ID?"
+)
+_ORDER_NOT_FOUND_REPLY = (
+    "I couldn't find that order on your account. Please check the order ID and send it again."
+)
+
+
+def _follow_up_payload(message: str) -> dict[str, Any]:
+    if not message.lstrip().startswith("{"):
+        return {}
+    try:
+        data = json.loads(message)
+    except json.JSONDecodeError:
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _customer_text(message: str) -> str:
+    data = _follow_up_payload(message)
+    original = data.get("original_customer_message")
+    latest = data.get("latest_customer_reply")
+    if isinstance(original, str) and isinstance(latest, str):
+        return f"{latest}\n{original}"
+    return message
+
+
+def _ask_for_order_id(reply: str, previous_questions: set[str]) -> dict[str, Any]:
+    if reply in previous_questions:
+        return {"error": "order_id_unavailable"}
+    return {
+        "resolution": Resolution(draft_reply=reply, needs_customer_reply=True),
+        "outcome": "resolved",
+        "final_reply": reply,
+        "awaiting_customer": True,
+    }
+
+
+def _damaged_refund_proposal(order_id: str, amount_paise: int) -> Resolution:
+    return Resolution(
+        proposed_actions=[
+            ProposedAction(
+                type="issue_refund",
+                order_id=order_id,
+                amount_paise=amount_paise,
+                reason="Customer requested a refund for a damaged item.",
+                is_damaged=True,
+            )
+        ],
+        draft_reply="I can submit your refund request for review.",
+    )
 
 
 def default_resolver_fake_responder(
@@ -48,10 +120,14 @@ def default_resolver_fake_responder(
     human_msgs = [m for m in messages if isinstance(m, HumanMessage)]
     tool_msgs = [m for m in messages if isinstance(m, ToolMessage)]
     context_text = str(human_msgs[0].content) if human_msgs else ""
-    lower = context_text.lower()
+    _, opener, ticket_block = context_text.partition("<ticket_message>\n")
+    ticket_text = _customer_text(
+        ticket_block.partition("\n</ticket_message>")[0] if opener else context_text
+    )
+    lower = ticket_text.lower()
 
-    order_match = _ORDER_ID_RE.search(context_text)
-    order_id = order_match.group(0) if order_match else None
+    order_match = _ORDER_ID_RE.search(ticket_text)
+    order_id = order_match.group(0).upper() if order_match else None
     retrieved_docs = _DOC_ID_RE.findall(context_text)
 
     if not tool_msgs:
@@ -249,9 +325,33 @@ def make_resolver_node(
             model_name=llm.model_name,
         )
 
-    system_prompt = load_prompt("resolver_v2.txt")
+    system_prompt = load_prompt("resolver_v4.txt")
 
     async def resolver_node(state: TicketState) -> dict[str, Any]:
+        is_damaged = state.get("intent") == Intent.DAMAGED_ITEM
+        customer_text = (
+            _customer_text(state["message"]) if state.get("is_follow_up") else state["message"]
+        )
+        order_ids = {value.upper() for value in _ORDER_ID_RE.findall(customer_text)}
+        follow_up = _follow_up_payload(state["message"]) if state.get("is_follow_up") else {}
+        history = follow_up.get("previous_messages")
+        previous_questions = {
+            item["text"]
+            for item in (history if isinstance(history, list) else [])
+            if isinstance(item, dict)
+            and item.get("role") == "assistant"
+            and isinstance(item.get("text"), str)
+        }
+        if is_damaged and not order_ids:
+            latest = follow_up.get("latest_customer_reply")
+            if not isinstance(latest, str):
+                reply = _MISSING_DAMAGED_ORDER_REPLY
+            elif _CUSTOMER_ID_RE.search(latest):
+                reply = _CUSTOMER_ID_REPLY
+            else:
+                reply = _FIND_ORDER_ID_REPLY
+            return _ask_for_order_id(reply, previous_questions)
+
         start = time.perf_counter()
         customer_id = state["customer_id"]
         tool_results: list[ToolResult] = list(state.get("tool_results") or [])
@@ -332,8 +432,54 @@ def make_resolver_node(
         ]
 
         last_ai_content: str | None = None
+        prefetch = is_damaged and len(order_ids) == 1 and tool_calls_used + 2 <= max_tool_calls
+        full_refund: tuple[str, int] | None = None
         try:
-            while tool_calls_used < max_tool_calls:
+            if prefetch:
+                order_id = next(iter(order_ids))
+                calls = [
+                    ToolCall(name=tool_lookup_order.name, args={"order_id": order_id}, id="order"),
+                    ToolCall(
+                        name=tool_check_refund_eligibility.name,
+                        args={"order_id": order_id, "is_damaged": True},
+                        id="eligibility",
+                    ),
+                ]
+                messages.append(AIMessage(content="", tool_calls=calls))
+                for call in calls:
+                    raw = await tool_map[call["name"]].ainvoke(call["args"])
+                    output = json.loads(raw)
+                    tool_calls_used += 1
+                    tool_results.append(
+                        ToolResult(tool_name=call["name"], args=call["args"], output=output)
+                    )
+                    messages.append(
+                        ToolMessage(content=raw, name=call["name"], tool_call_id=call["id"] or "")
+                    )
+                    if not output["found"]:
+                        return {
+                            **_ask_for_order_id(_ORDER_NOT_FOUND_REPLY, previous_questions),
+                            "tool_calls_used": tool_calls_used,
+                            "tool_results": tool_results,
+                        }
+                # When no amount was supplied, the damaged-item policy uses the
+                # remaining refundable balance. Keep the model's action decision
+                # and take the amount and damage flag from verified evidence.
+                if output["eligible"] and not _CUSTOM_REFUND_AMOUNT_RE.search(
+                    _ORDER_ID_RE.sub("", customer_text)
+                ):
+                    order = OrderInfo.model_validate(tool_results[-2].output["order"])
+                    full_refund = (
+                        order.order_id,
+                        order.total_paise - order.already_refunded_paise,
+                    )
+                    if _EXPLICIT_REFUND_REQUEST_RE.search(customer_text):
+                        return {
+                            "resolution": _damaged_refund_proposal(*full_refund),
+                            "tool_calls_used": tool_calls_used,
+                            "tool_results": tool_results,
+                        }
+            while not prefetch and tool_calls_used < max_tool_calls:
                 ai_msg = await llm_with_tools.ainvoke(messages)
                 tokens += _extract_tokens(ai_msg)
                 messages.append(ai_msg)
@@ -456,6 +602,24 @@ def make_resolver_node(
                 except Exception as exc:
                     last_err = str(exc)
                     break
+
+        if resolution is not None and full_refund and len(resolution.proposed_actions) == 1:
+            order_id, amount_paise = full_refund
+            action = resolution.proposed_actions[0]
+            if action.type == "issue_refund" and action.order_id == order_id:
+                cited_docs = [
+                    "policy-damaged"
+                    for chunk in state.get("retrieved", [])
+                    if chunk.doc_id == "policy-damaged"
+                ][:1]
+                draft = (
+                    f"Order {order_id} is eligible for a refund under our damaged-item policy."
+                    if cited_docs
+                    else f"I can submit a refund request for order {order_id}."
+                )
+                resolution = _damaged_refund_proposal(order_id, amount_paise).model_copy(
+                    update={"draft_reply": draft, "cited_doc_ids": cited_docs}
+                )
 
         latency_ms = (time.perf_counter() - start) * 1000.0
         if resolution is None:

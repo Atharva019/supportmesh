@@ -13,9 +13,10 @@ from supportmesh.api.deps import SlidingWindowRateLimiter
 from supportmesh.api.routes import router
 from supportmesh.config import Settings, get_settings
 from supportmesh.graph import open_postgres_pool_checkpointer
-from supportmesh.observability import setup_logging
+from supportmesh.observability import get_logger, setup_logging
 
 setup_logging()
+logger = get_logger(__name__)
 
 
 def create_app(
@@ -28,9 +29,18 @@ def create_app(
     @asynccontextmanager
     async def lifespan(application: FastAPI) -> AsyncIterator[None]:
         cfg = settings if settings is not None else get_settings()
+        logger.info(
+            "SupportMesh runtime configuration",
+            extra={
+                "llm_provider": cfg.llm_provider,
+                "llm_model": cfg.llm_model,
+                "graph_node_timeout_seconds": cfg.graph_node_timeout_seconds,
+            },
+        )
         engine = create_async_engine(
             cfg.database_url.get_secret_value(),
-            echo=(cfg.app_env == "local"),
+            # SQL echo includes bound values, which can contain raw ticket text.
+            echo=False,
             pool_pre_ping=True,
         )
         session_maker = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)

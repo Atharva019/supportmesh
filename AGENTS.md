@@ -24,7 +24,7 @@ You are helping build **SupportMesh**, a multi-agent customer-support resolver (
 ## Commands
 
 ```bash
-uv sync                                          # install deps
+uv sync --extra dev                              # install app + development deps
 uv run ruff check . && uv run ruff format --check .
 uv run pyright                                   # type check
 uv run pytest -q                                 # unit tests, no real LLM calls

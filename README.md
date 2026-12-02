@@ -23,7 +23,7 @@ Most agent demos stop at "it called a tool". This one covers what production age
 | Human-in-the-loop | `interrupt` / resume with Postgres-backed checkpoints |
 | Evals and observability | LangSmith datasets, experiments, traces, cost and latency tracking |
 | Security | Prompt-injection tests, least-privilege tools, idempotent refunds, PII redaction |
-| Deployment | Docker, CI, hosted API with a live demo console |
+| Deployment | Docker, CI, and a Render-ready API + Streamlit console |
 
 ## Architecture at a glance
 
@@ -96,12 +96,25 @@ Prerequisites: Python 3.12, [uv](https://docs.astral.sh/uv/), Docker, and either
 ```bash
 cp .env.example .env              # fill in values, never commit .env
 docker compose up -d db           # Postgres 16 + pgvector
-uv sync
+uv sync --extra dev
 uv run alembic upgrade head
 uv run python -m supportmesh.seed # mock customers, orders, KB ingestion
 uv run uvicorn supportmesh.api.main:app --reload
-uv run streamlit run console/app.py
+uv run streamlit run console/app.py # set CONSOLE_API_URL if API is not at localhost:8000
 ```
+
+Or run the containerized API and console after migrating and seeding the local
+database:
+
+```bash
+docker compose up --build -d api console
+```
+
+Open `http://localhost:8501` and enter `CONSOLE_ACCESS_KEY`. The console keeps
+its ticket list for the current browser session and shows ticket status, the
+conversation, pending actions, and approval controls. Configure
+`API_KEYS`, `APPROVER_TOKEN`, and `CONSOLE_ACCESS_KEY` in `.env`; credentials stay
+server-side and approvers do not paste API tokens into the browser.
 
 Run the evals:
 
@@ -141,4 +154,13 @@ supportmesh/
 
 ## License
 
-MIT (add a LICENSE file in Phase 0).
+MIT. See [LICENSE](LICENSE).
+
+## Limitations
+
+- ShopNest data is fictional and all writes stay in the local or hosted sandbox database. There is no payment integration.
+- The console ticket list is scoped to the current browser session; the API does not expose a global ticket listing endpoint.
+- Rate limiting is in memory per API process. A multi-instance deployment needs a shared rate-limit store.
+- Demo tickets are not automatically purged after 30 days yet; hosted data retention needs a scheduled cleanup job.
+- LLM checks are probabilistic. Deterministic policy checks enforce eligibility and money limits.
+- Recorded evaluation results use the deterministic fake model. They are harness checks, not real-model performance claims.

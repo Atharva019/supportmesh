@@ -14,6 +14,18 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from supportmesh.api.conversation import (
+    CUSTOMER_FOLLOW_UP,
+    CUSTOMER_REPLY_REQUESTED,
+    TICKET_COMPLETED,
+    TICKET_SUBMITTED,
+    FollowUpRequest,
+    TicketConversation,
+    build_conversation,
+    conversation_events,
+    follow_up_context,
+    pending_question,
+)
 from supportmesh.api.deps import (
     ApproverDep,
     AppSettings,
@@ -97,6 +109,7 @@ def _build_api_graph(
     *,
     settings: Settings,
     checkpointer: Any,
+    trace_session_maker: async_sessionmaker[AsyncSession] | None = None,
     llm_overrides: dict[str, Any] | None = None,
 ) -> Any:
     overrides = llm_overrides or {}
@@ -131,8 +144,10 @@ def _build_api_graph(
         auto_approve_over_limit=False,
         auto_refund_limit_paise=settings.auto_refund_limit_paise,
         max_tool_calls=settings.max_tool_calls_per_run,
+        node_timeout_seconds=settings.graph_node_timeout_seconds,
         checkpointer=checkpointer,
         record_events=True,
+        trace_session_maker=trace_session_maker,
     )
 
 
@@ -145,8 +160,9 @@ async def _process_ticket_in_background(
     session_maker: async_sessionmaker[AsyncSession],
     checkpointer: Any,
     llm_overrides: dict[str, Any] | None = None,
+    is_follow_up: bool = False,
 ) -> None:
-    """Execute the multi-agent graph for a newly submitted ticket."""
+    """Execute the multi-agent graph for a queued customer message."""
     async with session_maker() as session:
         ticket = (
             await session.execute(select(Ticket).where(Ticket.id == ticket_id))
@@ -160,6 +176,7 @@ async def _process_ticket_in_background(
             session,
             settings=settings,
             checkpointer=checkpointer,
+            trace_session_maker=session_maker,
             llm_overrides=llm_overrides,
         )
         config = {
@@ -170,6 +187,7 @@ async def _process_ticket_in_background(
             ticket_id=ticket_id,
             customer_id=customer_id,
             message=message,
+            is_follow_up=is_follow_up,
         )
 
         try:
@@ -235,13 +253,26 @@ async def _process_ticket_in_background(
             ticket.outcome = outcome
             ticket.status = outcome
             ticket.final_reply = result.get("final_reply")
+            awaiting_customer = bool(result.get("awaiting_customer"))
             await record_ticket_event(
                 session,
                 ticket_id=ticket_id,
                 node="api",
-                event="ticket_completed",
-                payload={"outcome": outcome, "intent": ticket.intent},
+                event=TICKET_COMPLETED,
+                payload={
+                    "outcome": outcome,
+                    "intent": ticket.intent,
+                    **({} if awaiting_customer else {"message": ticket.final_reply}),
+                },
             )
+            if awaiting_customer and ticket.final_reply:
+                await record_ticket_event(
+                    session,
+                    ticket_id=ticket_id,
+                    node="api",
+                    event=CUSTOMER_REPLY_REQUESTED,
+                    payload={"message": ticket.final_reply},
+                )
 
         await session.commit()
 
@@ -273,6 +304,23 @@ async def ready(
     return {"status": "ready"}
 
 
+async def _enforce_daily_cap(session: AsyncSession, cap: int) -> None:
+    day_start = datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
+    ticket_count = await session.scalar(
+        select(func.count(Ticket.id)).where(Ticket.created_at >= day_start)
+    )
+    follow_up_count = await session.scalar(
+        select(func.count(TicketEvent.id)).where(
+            TicketEvent.event == CUSTOMER_FOLLOW_UP, TicketEvent.created_at >= day_start
+        )
+    )
+    if (ticket_count or 0) + (follow_up_count or 0) >= cap:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Daily ticket cap reached",
+        )
+
+
 @router.post(
     "/tickets",
     status_code=status.HTTP_202_ACCEPTED,
@@ -301,15 +349,7 @@ async def create_ticket(
             detail="Checkpointer not initialized",
         )
 
-    day_start = datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
-    today_count = (
-        await session.execute(select(func.count(Ticket.id)).where(Ticket.created_at >= day_start))
-    ).scalar_one()
-    if today_count >= settings.daily_ticket_cap:
-        raise HTTPException(
-            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-            detail="Daily ticket cap reached",
-        )
+    await _enforce_daily_cap(session, settings.daily_ticket_cap)
 
     customer = (
         await session.execute(select(Customer).where(Customer.id == body.customer_id))
@@ -334,7 +374,7 @@ async def create_ticket(
         session,
         ticket_id=ticket_id,
         node="api",
-        event="ticket_submitted",
+        event=TICKET_SUBMITTED,
         payload={"customer_id": body.customer_id, "message": body.message},
     )
     await session.commit()
@@ -349,6 +389,89 @@ async def create_ticket(
         session_maker=session_maker,
         checkpointer=checkpointer,
         llm_overrides=llm_overrides,
+    )
+    return CreateTicketResponse(ticket_id=ticket_id, status="queued")
+
+
+@router.get("/tickets/{ticket_id}/conversation", response_model=TicketConversation)
+async def get_conversation(
+    ticket_id: str, _key_id: RateLimitedKey, session: DbSession
+) -> TicketConversation:
+    """Return the redacted conversation and the question open for a customer reply."""
+    ticket = await session.get(Ticket, ticket_id)
+    if ticket is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Ticket not found")
+    return build_conversation(ticket, await conversation_events(session, ticket_id))
+
+
+@router.post(
+    "/tickets/{ticket_id}/conversation",
+    status_code=status.HTTP_202_ACCEPTED,
+    response_model=CreateTicketResponse,
+)
+async def follow_up(
+    ticket_id: str,
+    body: FollowUpRequest,
+    background_tasks: BackgroundTasks,
+    request: Request,
+    _key_id: RateLimitedKey,
+    settings: AppSettings,
+    session: DbSession,
+    session_maker: DbSessionMaker,
+    checkpointer: CheckpointerDep,
+) -> CreateTicketResponse:
+    """Queue one customer reply to the current clarification on this ticket."""
+    if len(body.message) > settings.max_message_chars:
+        raise HTTPException(
+            status_code=status.HTTP_413_CONTENT_TOO_LARGE,
+            detail=f"Message exceeds maximum length of {settings.max_message_chars} characters",
+        )
+    message = body.message.strip()
+    if not message:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="Empty reply"
+        )
+    if checkpointer is None:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Checkpointer not initialized",
+        )
+
+    ticket = await session.get(Ticket, ticket_id, with_for_update=True)
+    if ticket is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Ticket not found")
+    events = await conversation_events(session, ticket_id)
+    if pending_question(ticket, events) != body.reply_to:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="This question is no longer awaiting a customer reply",
+        )
+    await _enforce_daily_cap(session, settings.daily_ticket_cap)
+
+    context = follow_up_context(ticket, events, message, settings.max_message_chars)
+    customer_id = ticket.customer_id
+    ticket.status = "queued"
+    ticket.outcome = None
+    ticket.final_reply = None
+    await record_ticket_event(
+        session,
+        ticket_id=ticket_id,
+        node="api",
+        event=CUSTOMER_FOLLOW_UP,
+        payload={"message": message, "reply_to": body.reply_to},
+    )
+    await session.commit()
+
+    background_tasks.add_task(
+        _process_ticket_in_background,
+        ticket_id=ticket_id,
+        customer_id=customer_id,
+        message=context,
+        settings=settings,
+        session_maker=session_maker,
+        checkpointer=checkpointer,
+        llm_overrides=getattr(request.app.state, "llm_overrides", {}) or {},
+        is_follow_up=True,
     )
     return CreateTicketResponse(ticket_id=ticket_id, status="queued")
 
@@ -404,6 +527,7 @@ async def approve_ticket(
     _approver: ApproverDep,
     settings: AppSettings,
     session: DbSession,
+    session_maker: DbSessionMaker,
     checkpointer: CheckpointerDep,
 ) -> ApprovalResponse:
     """Approve or reject a pending HITL action and resume the checkpointed graph."""
@@ -441,6 +565,7 @@ async def approve_ticket(
         session,
         settings=settings,
         checkpointer=checkpointer,
+        trace_session_maker=session_maker,
         llm_overrides=llm_overrides,
     )
     config = {
@@ -479,8 +604,12 @@ async def approve_ticket(
         session,
         ticket_id=ticket_id,
         node="api",
-        event="ticket_completed",
-        payload={"outcome": outcome, "approval": normalized_decision},
+        event=TICKET_COMPLETED,
+        payload={
+            "outcome": outcome,
+            "approval": normalized_decision,
+            "message": ticket.final_reply,
+        },
     )
     await session.commit()
 
