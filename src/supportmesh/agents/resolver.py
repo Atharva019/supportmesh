@@ -23,11 +23,19 @@ from langchain_core.tools import tool
 from pydantic import ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from supportmesh.agents.clarification import (
+    ORDER_ID,
+    checked_proposal,
+    confirm_action,
+    prepare_request,
+    unknown_order,
+)
 from supportmesh.agents.order_resolution import (
     is_routine_order_request,
     order_action,
     shipment_reply,
 )
+from supportmesh.agents.request_kind import eligibility_question
 from supportmesh.llm import FakeToolCallingChatModel, extract_text_content
 from supportmesh.observability import get_logger, log_node_trace
 from supportmesh.policy import GOODWILL_CREDIT_PAISE, SHIPPING_DELAY_DAYS_THRESHOLD
@@ -43,8 +51,7 @@ from supportmesh.tools.schemas import OrderInfo
 
 logger = get_logger(__name__)
 
-_ORDER_ID_RE = re.compile(r"\bO-\d+\b", re.IGNORECASE)
-_CUSTOMER_ID_RE = re.compile(r"\bC-\d+\b", re.IGNORECASE)
+_ORDER_ID_RE = ORDER_ID
 _DOC_ID_RE = re.compile(r"doc_id=([A-Za-z0-9_-]+)")
 _CUSTOM_REFUND_AMOUNT_RE = re.compile(
     r"\d|[₹%]|\b(?:partial|portion|half|quarter|percent|rupees?|paise|inr|rs)\b",
@@ -54,21 +61,6 @@ _EXPLICIT_REFUND_REQUEST_RE = re.compile(
     r"(?:^|[.!?]\s+)please (?:issue (?:me )?a refund|refund (?:it|(?:my|this) order))"
     r"\.?\s*$",
     re.IGNORECASE,
-)
-_MISSING_DAMAGED_ORDER_REPLY = (
-    "I'm sorry your item arrived damaged. Please share your order ID so we can check "
-    "the order and help with the next steps."
-)
-_FIND_ORDER_ID_REPLY = (
-    "You can find the order ID in your order confirmation email or order history. "
-    "It starts with O-. If you still can't find it, tell me and I'll hand this to support."
-)
-_CUSTOMER_ID_REPLY = (
-    "Customer IDs start with C-. The order ID starts with O- and appears in your order "
-    "confirmation email or order history. Can you share that ID?"
-)
-_ORDER_NOT_FOUND_REPLY = (
-    "I couldn't find that order on your account. Please check the order ID and send it again."
 )
 
 
@@ -91,17 +83,6 @@ def _customer_text(message: str) -> str:
     return message
 
 
-def _ask_for_order_id(reply: str, previous_questions: set[str]) -> dict[str, Any]:
-    if reply in previous_questions:
-        return {"error": "order_id_unavailable"}
-    return {
-        "resolution": Resolution(draft_reply=reply, needs_customer_reply=True),
-        "outcome": "resolved",
-        "final_reply": reply,
-        "awaiting_customer": True,
-    }
-
-
 def _damaged_refund_proposal(order_id: str, amount_paise: int) -> Resolution:
     return Resolution(
         proposed_actions=[
@@ -113,7 +94,7 @@ def _damaged_refund_proposal(order_id: str, amount_paise: int) -> Resolution:
                 is_damaged=True,
             )
         ],
-        draft_reply="I can submit your refund request for review.",
+        draft_reply=f"I can submit your refund request for order {order_id} for review.",
     )
 
 
@@ -333,35 +314,13 @@ def make_resolver_node(
     system_prompt = load_prompt("resolver_v4.txt")
 
     async def resolver_node(state: TicketState) -> dict[str, Any]:
-        intent = state.get("intent")
+        request = await prepare_request(state, session, session_lock)
+        if isinstance(request, dict):
+            return request
+        intent = request.intent
         is_damaged = intent == Intent.DAMAGED_ITEM
-        customer_text = (
-            _customer_text(state["message"]) if state.get("is_follow_up") else state["message"]
-        )
-        order_ids = {value.upper() for value in _ORDER_ID_RE.findall(customer_text)}
-        follow_up = _follow_up_payload(state["message"]) if state.get("is_follow_up") else {}
-        history = follow_up.get("previous_messages")
-        previous_questions = {
-            item["text"]
-            for item in (history if isinstance(history, list) else [])
-            if isinstance(item, dict)
-            and item.get("role") == "assistant"
-            and isinstance(item.get("text"), str)
-        }
-        if intent == Intent.ORDER_STATUS and not order_ids:
-            return _ask_for_order_id(
-                "Please share your order ID so I can check the delivery status.",
-                previous_questions,
-            )
-        if is_damaged and not order_ids:
-            latest = follow_up.get("latest_customer_reply")
-            if not isinstance(latest, str):
-                reply = _MISSING_DAMAGED_ORDER_REPLY
-            elif _CUSTOMER_ID_RE.search(latest):
-                reply = _CUSTOMER_ID_REPLY
-            else:
-                reply = _FIND_ORDER_ID_REPLY
-            return _ask_for_order_id(reply, previous_questions)
+        customer_text = request.text
+        order_ids = request.order_ids
 
         start = time.perf_counter()
         customer_id = state["customer_id"]
@@ -372,7 +331,11 @@ def make_resolver_node(
         if (
             intent is not None
             and len(order_ids) == 1
-            and is_routine_order_request(intent, customer_text)
+            and (
+                is_routine_order_request(intent, customer_text)
+                or (intent == Intent.CANCEL_ORDER and request.action == "cancel_order")
+                or (intent == Intent.SHIPPING_DELAY and request.action == "issue_credit")
+            )
             and tool_calls_used + (2 if intent == Intent.ORDER_STATUS else 1) <= max_tool_calls
         ):
             order_id = next(iter(order_ids))
@@ -401,7 +364,18 @@ def make_resolver_node(
                     )
                     resolution = shipment_reply(lookup.order, shipment)
                 else:
-                    resolution = order_action(intent, lookup.order, customer_id)
+                    policy_id = (
+                        "policy-cancel" if intent == Intent.CANCEL_ORDER else "policy-shipping"
+                    )
+                    resolution = order_action(
+                        intent,
+                        lookup.order,
+                        customer_id,
+                        inquiry=eligibility_question(customer_text) and request.action is None,
+                        policy_document=policy_id
+                        if any(chunk.doc_id == policy_id for chunk in state.get("retrieved", []))
+                        else None,
+                    )
 
             evidence = {
                 "tool_results": tool_results,
@@ -412,10 +386,16 @@ def make_resolver_node(
             if resolution is None:
                 return {
                     **evidence,
-                    **_ask_for_order_id(_ORDER_NOT_FOUND_REPLY, previous_questions),
+                    **await unknown_order(state, session, session_lock, request),
                 }
             if resolution.proposed_actions:
-                return {**evidence, "resolution": resolution}
+                return {
+                    **evidence,
+                    **(
+                        checked_proposal(resolution, request, customer_id)
+                        or {"resolution": resolution}
+                    ),
+                }
             return {
                 **evidence,
                 "resolution": resolution,
@@ -487,6 +467,7 @@ def make_resolver_node(
             f"Ticket ID: {state['ticket_id']}\n"
             f"Customer ID: {customer_id}\n"
             f"Classified Intent: {intent_label}\n"
+            f"Order identified by customer: {', '.join(sorted(order_ids)) or 'none'}\n"
             f"<ticket_message>\n{state['message']}\n</ticket_message>\n"
             f"<retrieved_policy>\n{retrieved_block or 'none'}\n</retrieved_policy>\n"
             f"<critic_feedback>\n{critic_block}\n</critic_feedback>"
@@ -502,7 +483,10 @@ def make_resolver_node(
                 is_damaged
                 or (
                     intent == Intent.REFUND_REQUEST
-                    and _EXPLICIT_REFUND_REQUEST_RE.search(customer_text)
+                    and (
+                        _EXPLICIT_REFUND_REQUEST_RE.search(customer_text)
+                        or eligibility_question(customer_text)
+                    )
                 )
             )
             and len(order_ids) == 1
@@ -533,7 +517,7 @@ def make_resolver_node(
                     )
                     if not output["found"]:
                         return {
-                            **_ask_for_order_id(_ORDER_NOT_FOUND_REPLY, previous_questions),
+                            **await unknown_order(state, session, session_lock, request),
                             "tool_calls_used": tool_calls_used,
                             "tool_results": tool_results,
                         }
@@ -555,6 +539,20 @@ def make_resolver_node(
                         "final_reply": denial,
                         "outcome": "resolved",
                     }
+                if eligibility_question(customer_text) and request.action is None:
+                    answer = (
+                        f"Order {order_id} is eligible for a return."
+                        if output["eligible"]
+                        else f"Order {order_id} does not currently qualify. {output['reason']}"
+                    )
+                    return {
+                        **evidence,
+                        "resolution": Resolution(draft_reply=answer),
+                        "outcome": "resolved",
+                        "final_reply": answer,
+                    }
+                if output["eligible"] and request.action is None:
+                    return {**evidence, **confirm_action(intent, customer_text, order_id)}
                 # When no amount was supplied, the damaged-item policy uses the
                 # remaining refundable balance. Keep the model's action decision
                 # and take the amount and damage flag from verified evidence.
@@ -568,7 +566,7 @@ def make_resolver_node(
                         order.order_id,
                         order.total_paise - order.already_refunded_paise,
                     )
-                    if _EXPLICIT_REFUND_REQUEST_RE.search(customer_text):
+                    if request.action == "issue_refund":
                         return {
                             "resolution": _damaged_refund_proposal(*full_refund),
                             "tool_calls_used": tool_calls_used,
@@ -716,6 +714,15 @@ def make_resolver_node(
                     update={"draft_reply": draft, "cited_doc_ids": cited_docs}
                 )
 
+        if resolution is not None and (
+            guard := checked_proposal(resolution, request, customer_id)
+        ):
+            return {
+                **guard,
+                "tool_calls_used": tool_calls_used,
+                "tool_results": tool_results,
+                "total_tokens": state.get("total_tokens", 0) + tokens,
+            }
         latency_ms = (time.perf_counter() - start) * 1000.0
         if resolution is None:
             updates: dict[str, Any] = {

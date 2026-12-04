@@ -14,6 +14,8 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from supportmesh.agents.executor import ExecutionDenied, reconcile_execution
+from supportmesh.agents.respond import _approved_action_reply
 from supportmesh.api.conversation import (
     CUSTOMER_FOLLOW_UP,
     CUSTOMER_REPLY_REQUESTED,
@@ -41,6 +43,7 @@ from supportmesh.kb.embeddings import get_embedder
 from supportmesh.llm import get_chat_model
 from supportmesh.observability import get_logger, record_ticket_event, to_json_safe
 from supportmesh.redact import redact_payload
+from supportmesh.state import OrderClarification
 
 logger = get_logger(__name__)
 
@@ -78,6 +81,7 @@ class ApprovalRequest(BaseModel):
 
     decision: Literal["approve", "reject", "approved", "rejected"]
     note: str | None = Field(default=None, max_length=1000)
+    request_id: str | None = Field(default=None, max_length=64)
 
 
 class ApprovalResponse(BaseModel):
@@ -161,6 +165,7 @@ async def _process_ticket_in_background(
     checkpointer: Any,
     llm_overrides: dict[str, Any] | None = None,
     is_follow_up: bool = False,
+    clarification: OrderClarification | None = None,
 ) -> None:
     """Execute the multi-agent graph for a queued customer message."""
     async with session_maker() as session:
@@ -190,6 +195,7 @@ async def _process_ticket_in_background(
             is_follow_up=is_follow_up,
         )
 
+        initial_state["clarification"] = clarification
         try:
             result = await graph.ainvoke(initial_state, config=config)
         except GraphRecursionError as exc:
@@ -271,7 +277,10 @@ async def _process_ticket_in_background(
                     ticket_id=ticket_id,
                     node="api",
                     event=CUSTOMER_REPLY_REQUESTED,
-                    payload={"message": ticket.final_reply},
+                    payload={
+                        "message": ticket.final_reply,
+                        "clarification": to_json_safe(result.get("clarification")),
+                    },
                 )
 
         await session.commit()
@@ -337,6 +346,20 @@ async def create_ticket(
     checkpointer: CheckpointerDep,
 ) -> CreateTicketResponse:
     """Submit a customer ticket for asynchronous multi-agent processing."""
+    return await submit_ticket(
+        body, background_tasks, request, settings, session, session_maker, checkpointer
+    )
+
+
+async def submit_ticket(
+    body: CreateTicketRequest,
+    background_tasks: BackgroundTasks,
+    request: Request,
+    settings: Settings,
+    session: AsyncSession,
+    session_maker: async_sessionmaker[AsyncSession],
+    checkpointer: Any,
+) -> CreateTicketResponse:
     if len(body.message) > settings.max_message_chars:
         raise HTTPException(
             status_code=status.HTTP_413_CONTENT_TOO_LARGE,
@@ -421,25 +444,39 @@ async def follow_up(
     checkpointer: CheckpointerDep,
 ) -> CreateTicketResponse:
     """Queue one customer reply to the current clarification on this ticket."""
-    if len(body.message) > settings.max_message_chars:
-        raise HTTPException(
-            status_code=status.HTTP_413_CONTENT_TOO_LARGE,
-            detail=f"Message exceeds maximum length of {settings.max_message_chars} characters",
-        )
-    message = body.message.strip()
-    if not message:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="Empty reply"
-        )
-    if checkpointer is None:
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="Checkpointer not initialized",
-        )
-
     ticket = await session.get(Ticket, ticket_id, with_for_update=True)
     if ticket is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Ticket not found")
+        raise HTTPException(status_code=404, detail="Ticket not found")
+    return await queue_clarification_reply(
+        body, ticket, background_tasks, request, settings, session, session_maker, checkpointer
+    )
+
+
+def validate_reply(message: str, settings: Settings) -> str:
+    if len(message) > settings.max_message_chars:
+        raise HTTPException(
+            status_code=413,
+            detail=f"Message exceeds maximum length of {settings.max_message_chars} characters",
+        )
+    if not (message := message.strip()):
+        raise HTTPException(status_code=422, detail="Empty reply")
+    return message
+
+
+async def queue_clarification_reply(
+    body: FollowUpRequest,
+    ticket: Ticket,
+    background_tasks: BackgroundTasks,
+    request: Request,
+    settings: Settings,
+    session: AsyncSession,
+    session_maker: async_sessionmaker[AsyncSession],
+    checkpointer: Any,
+) -> CreateTicketResponse:
+    message = validate_reply(body.message, settings)
+    if checkpointer is None:
+        raise HTTPException(status_code=503, detail="Checkpointer not initialized")
+    ticket_id = ticket.id
     events = await conversation_events(session, ticket_id)
     if pending_question(ticket, events) != body.reply_to:
         raise HTTPException(
@@ -449,6 +486,8 @@ async def follow_up(
     await _enforce_daily_cap(session, settings.daily_ticket_cap)
 
     context = follow_up_context(ticket, events, message, settings.max_message_chars)
+    prior = events[-1].payload_json.get("clarification")
+    clarification = OrderClarification.model_validate(prior) if prior is not None else None
     customer_id = ticket.customer_id
     ticket.status = "queued"
     ticket.outcome = None
@@ -472,6 +511,7 @@ async def follow_up(
         checkpointer=checkpointer,
         llm_overrides=getattr(request.app.state, "llm_overrides", {}) or {},
         is_follow_up=True,
+        clarification=clarification,
     )
     return CreateTicketResponse(ticket_id=ticket_id, status="queued")
 
@@ -537,9 +577,8 @@ async def approve_ticket(
             detail="Checkpointer not initialized",
         )
 
-    ticket = (
-        await session.execute(select(Ticket).where(Ticket.id == ticket_id))
-    ).scalar_one_or_none()
+    # A NO KEY UPDATE lock serializes approvals while audit events use a separate connection.
+    ticket = await session.get(Ticket, ticket_id, with_for_update={"key_share": True})
     if ticket is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Ticket not found")
 
@@ -549,6 +588,21 @@ async def approve_ticket(
             detail=f"Ticket '{ticket_id}' is in status '{ticket.status}', not 'pending_approval'",
         )
 
+    approval_request = await session.scalar(
+        select(TicketEvent)
+        .where(TicketEvent.ticket_id == ticket_id, TicketEvent.event == "approval_requested")
+        .order_by(TicketEvent.created_at.desc(), TicketEvent.id.desc())
+        .limit(1)
+    )
+    if body.request_id is not None and (
+        approval_request is None or approval_request.id != body.request_id
+    ):
+        raise HTTPException(status_code=409, detail="Approval request changed. Refresh ticket.")
+    pending_action = (
+        approval_request.payload_json.get("pending_action") if approval_request else None
+    )
+    reference = pending_action.get("action_digest") if isinstance(pending_action, dict) else None
+
     normalized_decision = _normalize_decision(body.decision)
     await record_ticket_event(
         session,
@@ -557,6 +611,7 @@ async def approve_ticket(
         event="approval_decision",
         payload={"decision": normalized_decision, "note": body.note or ""},
     )
+    attempt = await session.begin_nested()
     ticket.status = "processing"
     await session.flush()
 
@@ -573,19 +628,39 @@ async def approve_ticket(
         "recursion_limit": settings.graph_recursion_limit,
     }
     try:
-        result = await graph.ainvoke(Command(resume=normalized_decision), config=config)
+        result = await graph.ainvoke(
+            Command(resume={"decision": normalized_decision, "action_digest": reference}),
+            config=config,
+        )
+        if result.get("outcome") == "resolved":
+            if normalized_decision != "approved" or not isinstance(reference, str):
+                raise ExecutionDenied("Missing matching approval request.")
+            confirmed = await reconcile_execution(
+                session,
+                ticket_id=ticket_id,
+                customer_id=ticket.customer_id,
+                digest=reference.replace(":", ""),
+            )
+            if not confirmed:
+                raise ExecutionDenied("Completed checkpoint has no matching settlement receipt.")
+            result["final_reply"] = " ".join(_approved_action_reply(a) for a in confirmed)
     except Exception as exc:
         logger.exception("Approval resume failed", extra={"ticket_id": ticket_id})
-        await session.rollback()
-        ticket = (await session.execute(select(Ticket).where(Ticket.id == ticket_id))).scalar_one()
+        await attempt.rollback()
+        await session.refresh(ticket)
         ticket.status = "failed"
         ticket.outcome = "escalated"
+        ticket.final_reply = (
+            "A support specialist will check the transaction record and follow up on this request."
+        )
         await record_ticket_event(
             session,
             ticket_id=ticket_id,
             node="api",
             event="approval_resume_failed",
-            payload={"error": type(exc).__name__},
+            payload={
+                "error": str(exc) if isinstance(exc, ExecutionDenied) else type(exc).__name__
+            },
         )
         await session.commit()
         raise HTTPException(
@@ -593,6 +668,7 @@ async def approve_ticket(
             detail="Failed to resume ticket workflow",
         ) from exc
 
+    await attempt.commit()
     outcome = result.get("outcome") or "escalated"
     ticket.outcome = outcome
     ticket.status = outcome

@@ -100,21 +100,25 @@ uv sync --extra dev
 uv run alembic upgrade head
 uv run python -m supportmesh.seed # mock customers, orders, KB ingestion
 uv run uvicorn supportmesh.api.main:app --reload
-uv run streamlit run console/app.py # set CONSOLE_API_URL if API is not at localhost:8000
+# Run each Streamlit app in its own terminal.
+uv run streamlit run console/app.py --server.address 127.0.0.1 --server.port 8501
+uv run streamlit run console/staff.py --server.address 127.0.0.1 --server.port 8502
 ```
 
 Or run the containerized API and console after migrating and seeding the local
 database:
 
 ```bash
-docker compose up --build -d api console
+docker compose up --build -d api console staff
 ```
 
-Open `http://localhost:8501` and enter `CONSOLE_ACCESS_KEY`. The console keeps
-its ticket list for the current browser session and shows ticket status, the
-conversation, pending actions, and approval controls. Configure
-`API_KEYS`, `APPROVER_TOKEN`, and `CONSOLE_ACCESS_KEY` in `.env`; credentials stay
-server-side and approvers do not paste API tokens into the browser.
+Open the [customer portal](http://localhost:8501) with a customer key from
+`CUSTOMER_ACCESS_KEYS`. Customers can start tickets, find previous conversations,
+and keep chatting with IT support after a handoff. Open the
+[IT support workspace](http://localhost:8502) with `APPROVER_TOKEN` to review the
+shared queue, approve or reject proposed actions, and reply to or resolve escalations.
+Set both values in the API environment. See [local setup](docs/deploy.md#3-local-development)
+for the customer key format.
 
 Run the evals:
 
@@ -159,7 +163,7 @@ MIT. See [LICENSE](LICENSE).
 ## Limitations
 
 - ShopNest data is fictional and all writes stay in the local or hosted sandbox database. There is no payment integration.
-- The console ticket list is scoped to the current browser session; the API does not expose a global ticket listing endpoint.
+- The portals use sandbox access keys and a shared staff token. The IT workspace is configured for local use.
 - Rate limiting is in memory per API process. A multi-instance deployment needs a shared rate-limit store.
 - Demo tickets are not automatically purged after 30 days yet; hosted data retention needs a scheduled cleanup job.
 - LLM checks are probabilistic. Deterministic policy checks enforce eligibility and money limits.

@@ -21,7 +21,7 @@ def _matches_any(candidate: str, allowed: set[str]) -> bool:
         return False
     matched = False
     for expected in allowed:
-        if secrets.compare_digest(candidate, expected):
+        if secrets.compare_digest(candidate.encode(), expected.encode()):
             matched = True
     return matched
 
@@ -62,7 +62,7 @@ async def verify_approver_token(request: Request) -> str:
             detail="Approver token not configured",
         )
 
-    is_approver = secrets.compare_digest(token, expected)
+    is_approver = secrets.compare_digest(token.encode(), expected.encode())
     if not is_approver:
         if _matches_any(token, settings.api_key_set):
             raise HTTPException(
@@ -75,3 +75,18 @@ async def verify_approver_token(request: Request) -> str:
         )
 
     return "approver"
+
+
+async def verify_customer_key(request: Request) -> str:
+    """Resolve a sandbox customer key to exactly one server-configured identity."""
+    settings = _get_settings(request)
+    key = request.headers.get("X-Customer-Key", "")
+    matches = [
+        customer_id
+        for customer_id, secret in settings.customer_access_keys.items()
+        if key and secrets.compare_digest(key.encode(), secret.get_secret_value().encode())
+    ]
+    privileged = settings.api_key_set | {settings.approver_token.get_secret_value()}
+    if len(matches) != 1 or _matches_any(key, privileged):
+        raise HTTPException(status_code=401, detail="Invalid or missing customer access key")
+    return matches[0]

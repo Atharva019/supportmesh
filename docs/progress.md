@@ -5,11 +5,15 @@
 ## Current status
 
 - **Current phase:** 6 (in progress)
-- **Last updated:** 2026-12-03
+- **Last updated:** 2026-12-04
 - **Blocked on:** nothing
 
 ## Recent work
 
+- 2026-12-04: Compared 12 matched development conversations using local Qwen 3.5 9B and the 60-second node budget. The first candidate closed 7/10 eligible tickets autonomously versus 6/10 at baseline. The latest results by scenario, including targeted reruns after critic fixes, were 9/10 with both required staff routes correct, one avoidable handoff, and zero unexpected writes. The latest delivery-credit run timed out in the critic without issuing credit, so that workflow has no release sign-off. The live damaged-headphones walkthrough reached one ₹6,400 approval in 35.58 seconds with zero ledger changes before or after rejection. [Paired benchmark and retests](../evals/results/shopnest_autonomy_20261204.json).
+- 2026-12-04: Implemented scoped order lookup and customer selection, separate action consent, version-checked policy answers, compact critic evidence, and transactional settlement receipts. The damaged-headphones API scenario reached approval by item name. Changing order eligibility before approval prevented the refund, and two concurrent approvals for the same balance issued exactly one refund. All 101 checks passed in the fake-model pytest suite, with Ruff and Pyright green. LangGraph 1.2.24, LangChain 1.5.2, langchain-ollama 1.2.0, and Pydantic 2.14.4 were used. [Graph API](https://docs.langchain.com/oss/python/langgraph/graph-api) [Structured output](https://docs.langchain.com/oss/python/langchain/structured-output).
+- 2026-12-03: Configured local sandbox sign-in for C-1001, C-1002, and IT support. Both portals now use the host Uvicorn API. Verified the three logins and cross-role rejection without submitting tickets.
+- 2026-12-03: Added the ShopNest customer portal and the IT support workspace. Staff can find shared escalations and pending approvals, review decision and execution history, reply on the original ticket, and resolve handoffs. Customer keys scope both ticket history and replies to one fictional account. A running Streamlit smoke with fake models and disposable Postgres verified both interfaces, customer isolation, rejection, and exactly one ₹6,400 refund after approval. New refund and credit references survive phone redaction.
 - 2026-12-03: Repeated the seven-case local Ollama matrix three times on fresh disposable fixtures. Expected results fell from 18/21 to 17/21 because the critic twice rejected one standard-return answer and escalated that ticket. All three standard-return runs were slower at 128–152 seconds versus 80–120 seconds. The same three delivery-credit runs timed out at the 60-second critic deadline. The 120-second diagnostic again recorded exactly one ₹100 credit, with 62 seconds in the critic and 80 seconds to the settled API status. Tracking and cancellation stayed at 16 and 32 seconds. No unintended business writes or incomplete passing critic verdicts were found. The automated suite had 90 passes and one intermittent approval/conversation mismatch caused by phone redaction masking a generated refund reference. A seeded sample of 10,000 synthetic references reproduced the masking on 1,090. Ruff, formatting and Pyright passed. Application code was left untouched.
 - 2026-12-02: Implemented verified tracking, cancellation and delay-credit proposals, policy-specific refund denial and escalation, strict critic v3 verdict validation with one repair, and the return-policy redaction fix. Fresh Ruff, formatting, Pyright and all 91 tests passed. Three runs of seven live Ollama `qwen3.5:9b` scenarios matched 18 of 21 expected outcomes with zero unintended writes and zero incomplete passing critic verdicts. Tracking completed in 16 seconds of API polling, packed cancellation in 32 seconds, and refund-limit handoff in 16 seconds with the policy code recorded. The three delayed-credit cases all hit the 60-second critic deadline. A separate run with a 120-second local-only deadline passed after a 66-second critic step and recorded exactly one ₹100 credit. The standard return reply retained the 14-day answer without address masking in all three runs. LangGraph 1.2.24, LangChain 1.5.2, langchain-ollama 1.2.0 and Pydantic 2.14.4 were used. [Structured output reference](https://docs.langchain.com/oss/python/langchain/structured-output).
 - 2026-12-02: All 75 regression tests passed with fake models. Seven sequential FastAPI scenarios using local Ollama `qwen3.5:9b` and disposable ShopNest data reached a stable status in 40–128 seconds. Refund rejection and final-sale denial worked without business-state changes. Tracking and refund-velocity cases hit critic deadlines, while cancellation and delayed-shipment credit hit resolver deadlines. The return-policy answer gave the correct 14-day window, but the address redactor removed the day-15 sentence. Two of three passing critic verdicts omitted all language check fields. Priorities for follow-up are bounded read/action planning, validation of complete critic checks, policy-specific escalation reasons, and a redaction regression case.
@@ -30,7 +34,7 @@
 
 ## Next action
 
-Add a regression case for generated refund-reference redaction before the hosted smoke test. Configure Neon and Render for the sandbox smoke test. After separate approval of the hosted model and spend cap, benchmark the staging scenarios in [the deployment runbook](deploy.md#hosted-model-staging-gate) before setting production rollout targets.
+Repeat the matched live Qwen suite to check transaction stability, particularly the delivery-credit critic deadline, before enabling the revised write workflows in a deployment. Configure Neon and Render for the hosted sandbox smoke test and verify customer and staff sign-in against that deployment. After separate approval of the hosted model and spend cap, benchmark the staging scenarios in [the deployment runbook](deploy.md#hosted-model-staging-gate) before setting production rollout targets.
 
 ## Phase checklist
 
@@ -82,7 +86,7 @@ Add a regression case for generated refund-reference redaction before the hosted
 - [x] README results table filled with run links
 
 ### Phase 6: Console, hardening, deploy
-- [x] Streamlit console with access-key gate, conversation, ticket status, and approval controls
+- [x] Customer portal with scoped ticket history and IT support workspace with shared queue, approval decisions, and same-ticket handoff
 - [x] Non-root runtime Dockerfile, Compose API/console services, health check, Render Blueprint and post-CI deploy hook workflow
 - [x] README pitch, architecture, results, quickstart and limitations sections
 - [ ] Hosted demo + smoke test

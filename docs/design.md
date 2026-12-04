@@ -72,31 +72,38 @@ The KB must also contain realistic **messy cases**: an exception clause for fest
 | `GET /v1/tickets/{id}/conversation` | `X-API-Key` | `{messages: [{role, text}], reply_to}` |
 | `POST /v1/tickets/{id}/conversation` | `X-API-Key`; `{reply_to, message}` | `202 {ticket_id, status}` |
 | `GET /v1/tickets/{id}/events` | `X-API-Key` | ordered audit trail |
-| `POST /v1/tickets/{id}/approval` | `X-Approver-Token`; `{decision: "approve"\|"reject", note}` | `{status}` |
+| `POST /v1/tickets/{id}/approval` | `X-Approver-Token`; `{decision: "approve"\|"reject", note, request_id?}` | `{status}` |
 | `GET /v1/health`, `GET /v1/ready` | none | liveness and readiness |
 
 Ticket statuses: `queued`, `processing`, `pending_approval`, `resolved`, `escalated`, `failed`.
 
-The conversation endpoint returns a redacted transcript. A non-null `reply_to` means the bot needs a customer reply, even though the legacy ticket status marks that turn as `resolved`. The console shows the conversation as waiting for a reply. Each question accepts one follow-up on the same ticket. Follow-ups count toward the daily cap.
+Conversation endpoints return redacted transcripts. A non-null `reply_to`
+identifies the current conversation revision that accepts a reply. Agent
+clarifications use the existing `resolved` ticket status and show as **Waiting
+for your reply** in the customer portal. Agent follow-ups count toward the daily cap.
 
-Processing runs in a background task inside the API process. A real queue is a non-goal.
+| Workspace routes | Credential | Behavior |
+|---|---|---|
+| `GET` and `POST /v1/customer/tickets` | `X-Customer-Key` | List and create tickets for the signed-in customer |
+| `GET /v1/customer/tickets/{id}` and `POST /v1/customer/tickets/{id}/conversation` | `X-Customer-Key` | View the ticket and send agent or staff follow-ups |
+| `GET /v1/staff/tickets` and `GET /v1/staff/tickets/{id}` | `X-Approver-Token` | Browse the shared queue and view redacted records |
+| `POST /v1/staff/tickets/{id}/conversation` | `X-Approver-Token` | Reply on a handoff and optionally resolve it |
 
-## 7. Console wireframe (Streamlit)
+Agent processing runs in a background task inside the API process. The staff
+queue reads saved ticket statuses from Postgres.
 
-```
-┌ SupportMesh Console ─────────────────────────────────────────────┐
-│ [New ticket]  customer: C-1042  ▾   message: ______________  Send │
-├───────────────────────────────┬──────────────────────────────────┤
-│ Tickets                       │ Ticket T-0187   status: PENDING  │
-│  T-0187  refund   ⏸ pending   │ Intent: damaged_item  urgency: M │
-│  T-0186  status   ✔ resolved  │ Evidence: order O-7731, ₹6,400   │
-│  T-0185  other    ↑ escalated │ Policy cited: returns#damaged    │
-│                               │ Proposed: issue_refund ₹6,400    │
-│                               │ Critic: PASS (4/4 checks)        │
-│                               │ [Approve]  [Reject]  note: ____  │
-│                               │ Conversation and follow-up       │
-└───────────────────────────────┴──────────────────────────────────┘
-```
+## 7. Streamlit workspaces
+
+**Customer portal.** A fictional customer signs in, starts a support request,
+and can return to earlier conversations from another session. The ticket shows
+whether the agent is working, needs a reply, is waiting for approval, or has
+handed off to IT support. IT support replies appear in the same thread.
+
+**IT support workspace.** Staff sign in with the approver token. **Needs
+attention** shows pending approvals, escalations, and workflow failures. Staff
+can review the proposed action, approve or reject it, and see the recorded decision
+and execution result. For a handoff they can send a reply or reply and resolve
+the ticket. Search and queue filters keep previous records accessible.
 
 ## 8. Prompt design principles
 

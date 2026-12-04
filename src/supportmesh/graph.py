@@ -37,10 +37,12 @@ from supportmesh.state import Intent, TicketState
 
 logger = get_logger(__name__)
 
-_ESCALATE_INTENTS = frozenset({Intent.OTHER, Intent.ACCOUNT_ISSUE})
+_ESCALATE_INTENTS = frozenset({Intent.ACCOUNT_ISSUE})
 
 ALLOWED_MSGPACK_MODULES: tuple[tuple[str, str], ...] = (
     ("supportmesh.state", "Intent"),
+    ("supportmesh.state", "OrderChoice"),
+    ("supportmesh.state", "OrderClarification"),
     ("supportmesh.state", "ToolResult"),
     ("supportmesh.state", "Resolution"),
     ("supportmesh.state", "ProposedAction"),
@@ -111,6 +113,7 @@ class MultiRunResult(BaseModel):
 def _route_after_triage(state: TicketState) -> Literal["escalate", "retrieve"]:
     if (
         state.get("error")
+        or state.get("escalation_reason")
         or state.get("abuse_detected")
         or state.get("injection_suspected")
         or state.get("intent") in _ESCALATE_INTENTS
@@ -120,8 +123,12 @@ def _route_after_triage(state: TicketState) -> Literal["escalate", "retrieve"]:
     return "retrieve"
 
 
-def _route_after_retrieve(state: TicketState) -> Literal["escalate", "resolver"]:
-    return "escalate" if state.get("error") else "resolver"
+def _route_after_retrieve(state: TicketState) -> Literal["escalate", "resolver", "finish"]:
+    if state.get("error"):
+        return "escalate"
+    if state.get("outcome") == "resolved" and state.get("final_reply"):
+        return "finish"
+    return "resolver"
 
 
 def _route_after_resolver(state: TicketState) -> Literal["escalate", "critic", "finish"]:
@@ -190,7 +197,7 @@ def _wrap_node(
     trace_session_maker: async_sessionmaker[AsyncSession] | None,
 ) -> _StateNodeFn:
     async def _persist_event(*, ticket_id: str, event: str, payload: dict[str, Any]) -> None:
-        if trace_session_maker is None:
+        if trace_session_maker is None or event == "executor_completed":
             async with session_lock:
                 await record_ticket_event(
                     session,
@@ -228,6 +235,7 @@ def _wrap_node(
                         "error_type": type(exc).__name__,
                     },
                 )
+        started = time.perf_counter()
         try:
             updates = await asyncio.wait_for(fn(state), timeout=timeout_seconds)
         except GraphBubbleUp:
@@ -251,7 +259,15 @@ def _wrap_node(
         if record_events:
             try:
                 await _persist_event(
-                    ticket_id=state["ticket_id"], event=event_name, payload=updates
+                    ticket_id=state["ticket_id"],
+                    event=event_name,
+                    payload={
+                        **updates,
+                        "latency_ms": round((time.perf_counter() - started) * 1000),
+                        "node_tokens": (updates["total_tokens"] - state.get("total_tokens", 0))
+                        if "total_tokens" in updates
+                        else (None if updates.get("error") else 0),
+                    },
                 )
             except Exception as exc:
                 logger.warning(
@@ -343,7 +359,21 @@ def build_support_graph(
             ),
         )
         builder.add_node("human_approval", _node("human_approval", make_human_approval_node()))
-    builder.add_node("executor", _node("executor", make_executor_node(session, session_lock=lock)))
+    builder.add_node(
+        "executor",
+        _node(
+            "executor",
+            make_executor_node(
+                session,
+                session_lock=lock,
+                enforce_critic=enable_critic,
+                require_processing_ticket=record_events,
+                enforce_approval=enable_approval_gate,
+                auto_approve_over_limit=auto_approve_over_limit,
+                auto_refund_limit_paise=auto_refund_limit_paise,
+            ),
+        ),
+    )
     builder.add_node("escalate", _node("escalate", make_escalate_node(session, session_lock=lock)))
     builder.add_node("respond", _node("respond", make_respond_node(f_llm)))
 
@@ -357,7 +387,7 @@ def build_support_graph(
         builder.add_conditional_edges(
             "retrieve",
             _route_after_retrieve,
-            {"escalate": "escalate", "resolver": "resolver"},
+            {"escalate": "escalate", "resolver": "resolver", "finish": END},
         )
     else:
         builder.add_conditional_edges(
@@ -428,6 +458,11 @@ def make_initial_state(
         "customer_id": customer_id,
         "message": message,
         "is_follow_up": is_follow_up,
+        "request_kind": "unclear",
+        "clarification": None,
+        "critic_action_digest": None,
+        "approval_action_digest": None,
+        "human_approved_digest": None,
         "intent": None,
         "urgency": None,
         "sentiment": None,

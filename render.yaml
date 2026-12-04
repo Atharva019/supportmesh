@@ -19,6 +19,8 @@ services:
         sync: false
       - key: APPROVER_TOKEN
         sync: false
+      - key: CUSTOMER_ACCESS_KEYS
+        sync: false
       - key: LLM_PROVIDER
         value: fake
       - key: LLM_MODEL
@@ -49,13 +51,7 @@ services:
         value: demo
       - key: PORT
         value: "10000"
-      - key: CONSOLE_ACCESS_KEY
-        sync: false
       - key: CONSOLE_API_URL
-        sync: false
-      - key: API_KEYS
-        sync: false
-      - key: APPROVER_TOKEN
         sync: false
       - key: DAILY_TICKET_CAP
         value: "50"

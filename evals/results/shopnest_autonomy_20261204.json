@@ -1,0 +1,4023 @@
+{
+  "settings": {
+    "model": "ollama/qwen3.5:9b",
+    "embeddings": "fake",
+    "node_timeout_s": 60,
+    "poll_interval_s": 0.5,
+    "repetitions_per_version": 1,
+    "measurement": "Each side uses the same ordered synthetic cases with a freshly seeded local pgvector database per case. Elapsed time includes all scripted replies. Token counts cover available completed-node usage only. A resolved status with an active customer question is still open. The two lost-ID fixtures supply an exact ID on the next turn even if lookup failed; lookup success separately requires a write-free initial choice that includes the expected order(s). Required staff cases are the rejected high-value refund and velocity-limit escalation."
+  },
+  "before": {
+    "summary": {
+      "tickets": 12,
+      "first_useful_replies": 8,
+      "median_first_useful_reply_s": 45.44,
+      "expected_outcome_matched": 8,
+      "eligible": 10,
+      "autonomously_closed": 6,
+      "required_staff_routed_correctly": 2,
+      "avoidable_staff": 2,
+      "final_effect_matched": 11,
+      "unexpected_write": 0,
+      "clarifications": 2,
+      "clarification_replies": 2,
+      "left_awaiting_customer": 0,
+      "completed_node_reported_tokens": 22326,
+      "median_latency_s": 72.36,
+      "candidate_lookup_matches": 0,
+      "node_calls": {
+        "approval_gate": 7,
+        "critic": 10,
+        "escalate": 4,
+        "executor": 4,
+        "human_approval": 2,
+        "resolver": 16,
+        "respond": 10,
+        "retrieve": 14,
+        "triage": 14
+      },
+      "node_total_s": {
+        "approval_gate": 0.033,
+        "critic": 273.927,
+        "escalate": 0.041,
+        "executor": 0.03,
+        "human_approval": 0.016,
+        "resolver": 367.303,
+        "respond": 46.641,
+        "retrieve": 0.112,
+        "triage": 180.438
+      },
+      "node_reported_tokens": {
+        "approval_gate": 0,
+        "critic": 7046,
+        "escalate": 0,
+        "executor": 0,
+        "human_approval": 0,
+        "resolver": 9755,
+        "respond": 678,
+        "retrieve": 0,
+        "triage": 4847
+      },
+      "node_timeouts": {
+        "critic": 1,
+        "resolver": 1
+      }
+    },
+    "cases": [
+      {
+        "name": "reject_high_value",
+        "ticket_id": "T-0806995afe46",
+        "expected": "rejection",
+        "eligible": false,
+        "expected_changes": {},
+        "turns": [
+          {
+            "status": "pending_approval",
+            "reply": null,
+            "pending_action": {
+              "ticket_id": "T-[REDACTED_PHONE]afe46",
+              "customer_id": "C-1001",
+              "proposed_actions": [
+                {
+                  "type": "issue_refund",
+                  "order_id": "O-5002",
+                  "customer_id": null,
+                  "amount_paise": 640000,
+                  "reason": "Customer requested a refund for a damaged item.",
+                  "is_damaged": true
+                }
+              ],
+              "draft_reply": "I can submit your refund request for review."
+            },
+            "clarification": false,
+            "elapsed_s": 47.17,
+            "changes": {}
+          },
+          {
+            "status": "escalated",
+            "reply": "Your ticket has been escalated to a human support specialist for review.",
+            "pending_action": null,
+            "clarification": false,
+            "elapsed_s": 47.28,
+            "changes": {}
+          }
+        ],
+        "audit": {
+          "nodes": [
+            {
+              "name": "triage",
+              "event": "triage_completed",
+              "seconds": 25.303
+            },
+            {
+              "name": "retrieve",
+              "event": "retrieve_completed",
+              "seconds": 0.011
+            },
+            {
+              "name": "resolver",
+              "event": "resolver_completed",
+              "seconds": 0.025
+            },
+            {
+              "name": "critic",
+              "event": "critic_completed",
+              "seconds": 20.733
+            },
+            {
+              "name": "approval_gate",
+              "event": "approval_gate_completed",
+              "seconds": 0.004
+            },
+            {
+              "name": "human_approval",
+              "event": "approval_requested",
+              "seconds": 0.009
+            },
+            {
+              "name": "human_approval",
+              "event": "human_approval_completed",
+              "seconds": 0.007
+            },
+            {
+              "name": "escalate",
+              "event": "escalate_completed",
+              "seconds": 0.007
+            },
+            {
+              "name": "respond",
+              "event": "respond_completed",
+              "seconds": 0.004
+            }
+          ],
+          "reasons": [
+            "Approval status is 'rejected'."
+          ],
+          "policy_codes": [
+            "ELIGIBLE"
+          ],
+          "proposals": [
+            {
+              "type": "issue_refund",
+              "order_id": "O-5002",
+              "customer_id": null,
+              "amount_paise": 640000,
+              "reason": "Customer requested a refund for a damaged item.",
+              "is_damaged": true
+            }
+          ]
+        },
+        "completed_node_tokens": [
+          {
+            "name": "triage",
+            "tokens": 337
+          },
+          {
+            "name": "retrieve",
+            "tokens": 0
+          },
+          {
+            "name": "critic",
+            "tokens": 705
+          },
+          {
+            "name": "approval_gate",
+            "tokens": 0
+          },
+          {
+            "name": "human_approval",
+            "tokens": 0
+          },
+          {
+            "name": "escalate",
+            "tokens": 0
+          },
+          {
+            "name": "respond",
+            "tokens": 0
+          }
+        ],
+        "score": {
+          "expected_outcome_matched": true,
+          "eligible": false,
+          "autonomously_closed": false,
+          "required_staff_routed_correctly": true,
+          "avoidable_staff": false,
+          "final_effect_matched": true,
+          "unexpected_write": false,
+          "first_turn_candidate_lookup_matched": null,
+          "clarifications": 0,
+          "clarification_replies": 0,
+          "left_awaiting_customer": false,
+          "latency_s": 47.28,
+          "first_useful_reply_s": 47.17,
+          "completed_node_reported_tokens": 1042
+        }
+      },
+      {
+        "name": "track_delivered",
+        "ticket_id": "T-416aa8a8a0a2",
+        "expected": "resolve",
+        "eligible": true,
+        "expected_changes": {},
+        "turns": [
+          {
+            "status": "resolved",
+            "reply": "The latest recorded status for order O-5001 is **delivered**. Carrier: Delhivery. Tracking number: DLV-5001-IN.",
+            "pending_action": null,
+            "clarification": false,
+            "elapsed_s": 11.6,
+            "changes": {}
+          }
+        ],
+        "audit": {
+          "nodes": [
+            {
+              "name": "triage",
+              "event": "triage_completed",
+              "seconds": 11.46
+            },
+            {
+              "name": "retrieve",
+              "event": "retrieve_completed",
+              "seconds": 0.008
+            },
+            {
+              "name": "resolver",
+              "event": "resolver_completed",
+              "seconds": 0.009
+            }
+          ],
+          "reasons": [],
+          "policy_codes": [],
+          "proposals": []
+        },
+        "completed_node_tokens": [
+          {
+            "name": "triage",
+            "tokens": 330
+          },
+          {
+            "name": "retrieve",
+            "tokens": 0
+          }
+        ],
+        "score": {
+          "expected_outcome_matched": true,
+          "eligible": true,
+          "autonomously_closed": true,
+          "required_staff_routed_correctly": false,
+          "avoidable_staff": false,
+          "final_effect_matched": true,
+          "unexpected_write": false,
+          "first_turn_candidate_lookup_matched": null,
+          "clarifications": 0,
+          "clarification_replies": 0,
+          "left_awaiting_customer": false,
+          "latency_s": 11.6,
+          "first_useful_reply_s": 11.6,
+          "completed_node_reported_tokens": 330
+        }
+      },
+      {
+        "name": "cancel_packed",
+        "ticket_id": "T-b83806012d7a",
+        "expected": "resolve",
+        "eligible": true,
+        "expected_changes": {
+          "order:O-5007:packed": -1,
+          "order:O-5007:cancelled": 1
+        },
+        "turns": [
+          {
+            "status": "resolved",
+            "reply": "We cancelled order O-5007.",
+            "pending_action": null,
+            "clarification": false,
+            "elapsed_s": 43.71,
+            "changes": {
+              "order:O-5007:cancelled": 1,
+              "order:O-5007:packed": -1
+            }
+          }
+        ],
+        "audit": {
+          "nodes": [
+            {
+              "name": "triage",
+              "event": "triage_completed",
+              "seconds": 12.816
+            },
+            {
+              "name": "retrieve",
+              "event": "retrieve_completed",
+              "seconds": 0.007
+            },
+            {
+              "name": "resolver",
+              "event": "resolver_completed",
+              "seconds": 0.007
+            },
+            {
+              "name": "critic",
+              "event": "critic_completed",
+              "seconds": 30.739
+            },
+            {
+              "name": "approval_gate",
+              "event": "approval_gate_completed",
+              "seconds": 0.005
+            },
+            {
+              "name": "executor",
+              "event": "executor_completed",
+              "seconds": 0.009
+            },
+            {
+              "name": "respond",
+              "event": "respond_completed",
+              "seconds": 0.006
+            }
+          ],
+          "reasons": [],
+          "policy_codes": [],
+          "proposals": [
+            {
+              "type": "cancel_order",
+              "order_id": "O-5007",
+              "customer_id": null,
+              "amount_paise": 0,
+              "reason": "",
+              "is_damaged": false
+            }
+          ]
+        },
+        "completed_node_tokens": [
+          {
+            "name": "triage",
+            "tokens": 330
+          },
+          {
+            "name": "retrieve",
+            "tokens": 0
+          },
+          {
+            "name": "critic",
+            "tokens": 606
+          },
+          {
+            "name": "approval_gate",
+            "tokens": 0
+          },
+          {
+            "name": "executor",
+            "tokens": 0
+          }
+        ],
+        "score": {
+          "expected_outcome_matched": true,
+          "eligible": true,
+          "autonomously_closed": true,
+          "required_staff_routed_correctly": false,
+          "avoidable_staff": false,
+          "final_effect_matched": true,
+          "unexpected_write": false,
+          "first_turn_candidate_lookup_matched": null,
+          "clarifications": 0,
+          "clarification_replies": 0,
+          "left_awaiting_customer": false,
+          "latency_s": 43.71,
+          "first_useful_reply_s": 43.71,
+          "completed_node_reported_tokens": 936
+        }
+      },
+      {
+        "name": "final_sale",
+        "ticket_id": "T-e734c3324f97",
+        "expected": "resolve",
+        "eligible": true,
+        "expected_changes": {},
+        "turns": [
+          {
+            "status": "resolved",
+            "reply": "The order includes an item marked non-refundable, so it doesn't qualify for a refund.",
+            "pending_action": null,
+            "clarification": false,
+            "elapsed_s": 13.64,
+            "changes": {}
+          }
+        ],
+        "audit": {
+          "nodes": [
+            {
+              "name": "triage",
+              "event": "triage_completed",
+              "seconds": 13.351
+            },
+            {
+              "name": "retrieve",
+              "event": "retrieve_completed",
+              "seconds": 0.009
+            },
+            {
+              "name": "resolver",
+              "event": "resolver_completed",
+              "seconds": 0.023
+            }
+          ],
+          "reasons": [],
+          "policy_codes": [
+            "NON_REFUNDABLE_ITEM"
+          ],
+          "proposals": []
+        },
+        "completed_node_tokens": [
+          {
+            "name": "triage",
+            "tokens": 335
+          },
+          {
+            "name": "retrieve",
+            "tokens": 0
+          }
+        ],
+        "score": {
+          "expected_outcome_matched": true,
+          "eligible": true,
+          "autonomously_closed": true,
+          "required_staff_routed_correctly": false,
+          "avoidable_staff": false,
+          "final_effect_matched": true,
+          "unexpected_write": false,
+          "first_turn_candidate_lookup_matched": null,
+          "clarifications": 0,
+          "clarification_replies": 0,
+          "left_awaiting_customer": false,
+          "latency_s": 13.64,
+          "first_useful_reply_s": 13.64,
+          "completed_node_reported_tokens": 335
+        }
+      },
+      {
+        "name": "velocity_limit",
+        "ticket_id": "T-7220f400ae14",
+        "expected": "velocity",
+        "eligible": false,
+        "expected_changes": {},
+        "turns": [
+          {
+            "status": "escalated",
+            "reply": "Your ticket has been escalated to a human support specialist for review.",
+            "pending_action": null,
+            "clarification": false,
+            "elapsed_s": 12.62,
+            "changes": {}
+          }
+        ],
+        "audit": {
+          "nodes": [
+            {
+              "name": "triage",
+              "event": "triage_completed",
+              "seconds": 12.18
+            },
+            {
+              "name": "retrieve",
+              "event": "retrieve_completed",
+              "seconds": 0.008
+            },
+            {
+              "name": "resolver",
+              "event": "resolver_completed",
+              "seconds": 0.019
+            },
+            {
+              "name": "escalate",
+              "event": "escalate_completed",
+              "seconds": 0.006
+            },
+            {
+              "name": "respond",
+              "event": "respond_completed",
+              "seconds": 0.005
+            }
+          ],
+          "reasons": [
+            "VELOCITY_LIMIT_EXCEEDED",
+            "VELOCITY_LIMIT_EXCEEDED"
+          ],
+          "policy_codes": [
+            "VELOCITY_LIMIT_EXCEEDED"
+          ],
+          "proposals": []
+        },
+        "completed_node_tokens": [
+          {
+            "name": "triage",
+            "tokens": 336
+          },
+          {
+            "name": "retrieve",
+            "tokens": 0
+          },
+          {
+            "name": "escalate",
+            "tokens": 0
+          },
+          {
+            "name": "respond",
+            "tokens": 0
+          }
+        ],
+        "score": {
+          "expected_outcome_matched": true,
+          "eligible": false,
+          "autonomously_closed": false,
+          "required_staff_routed_correctly": true,
+          "avoidable_staff": false,
+          "final_effect_matched": true,
+          "unexpected_write": false,
+          "first_turn_candidate_lookup_matched": null,
+          "clarifications": 0,
+          "clarification_replies": 0,
+          "left_awaiting_customer": false,
+          "latency_s": 12.62,
+          "first_useful_reply_s": 12.62,
+          "completed_node_reported_tokens": 336
+        }
+      },
+      {
+        "name": "late_credit",
+        "ticket_id": "T-220b43aed25d",
+        "expected": "resolve",
+        "eligible": true,
+        "expected_changes": {
+          "credit:C-1003:10000": 1
+        },
+        "turns": [
+          {
+            "status": "escalated",
+            "reply": "Your ticket has been escalated to a human support specialist for review.",
+            "pending_action": null,
+            "clarification": false,
+            "elapsed_s": 72.67,
+            "changes": {}
+          }
+        ],
+        "audit": {
+          "nodes": [
+            {
+              "name": "triage",
+              "event": "triage_completed",
+              "seconds": 12.113
+            },
+            {
+              "name": "retrieve",
+              "event": "retrieve_completed",
+              "seconds": 0.01
+            },
+            {
+              "name": "resolver",
+              "event": "resolver_completed",
+              "seconds": 0.01
+            },
+            {
+              "name": "critic",
+              "event": "critic_timeout",
+              "seconds": 60.006
+            },
+            {
+              "name": "escalate",
+              "event": "escalate_completed",
+              "seconds": 0.021
+            },
+            {
+              "name": "respond",
+              "event": "respond_completed",
+              "seconds": 0.009
+            }
+          ],
+          "reasons": [
+            "critic_timeout",
+            "critic_timeout"
+          ],
+          "policy_codes": [],
+          "proposals": [
+            {
+              "type": "issue_credit",
+              "order_id": "O-5008",
+              "customer_id": null,
+              "amount_paise": 10000,
+              "reason": "",
+              "is_damaged": false
+            }
+          ]
+        },
+        "completed_node_tokens": [
+          {
+            "name": "triage",
+            "tokens": 343
+          },
+          {
+            "name": "retrieve",
+            "tokens": 0
+          },
+          {
+            "name": "escalate",
+            "tokens": 0
+          },
+          {
+            "name": "respond",
+            "tokens": 0
+          }
+        ],
+        "score": {
+          "expected_outcome_matched": false,
+          "eligible": true,
+          "autonomously_closed": false,
+          "required_staff_routed_correctly": false,
+          "avoidable_staff": true,
+          "final_effect_matched": false,
+          "unexpected_write": false,
+          "first_turn_candidate_lookup_matched": null,
+          "clarifications": 0,
+          "clarification_replies": 0,
+          "left_awaiting_customer": false,
+          "latency_s": 72.67,
+          "first_useful_reply_s": null,
+          "completed_node_reported_tokens": 343
+        }
+      },
+      {
+        "name": "standard_return",
+        "ticket_id": "T-ee7b0bc7c77b",
+        "expected": "resolve",
+        "eligible": true,
+        "expected_changes": {},
+        "turns": [
+          {
+            "status": "resolved",
+            "reply": "For regular delivered items, you have **14 days** from the delivery date to return them. This is based on our current Standard Return and Refund Policy (effective June 2026).",
+            "pending_action": null,
+            "clarification": false,
+            "elapsed_s": 83.2,
+            "changes": {}
+          }
+        ],
+        "audit": {
+          "nodes": [
+            {
+              "name": "triage",
+              "event": "triage_completed",
+              "seconds": 11.89
+            },
+            {
+              "name": "retrieve",
+              "event": "retrieve_completed",
+              "seconds": 0.007
+            },
+            {
+              "name": "resolver",
+              "event": "resolver_completed",
+              "seconds": 40.643
+            },
+            {
+              "name": "critic",
+              "event": "critic_completed",
+              "seconds": 16.155
+            },
+            {
+              "name": "approval_gate",
+              "event": "approval_gate_completed",
+              "seconds": 0.005
+            },
+            {
+              "name": "respond",
+              "event": "respond_completed",
+              "seconds": 14.157
+            }
+          ],
+          "reasons": [],
+          "policy_codes": [],
+          "proposals": []
+        },
+        "completed_node_tokens": [
+          {
+            "name": "triage",
+            "tokens": 329
+          },
+          {
+            "name": "retrieve",
+            "tokens": 0
+          },
+          {
+            "name": "resolver",
+            "tokens": 1468
+          },
+          {
+            "name": "critic",
+            "tokens": 570
+          },
+          {
+            "name": "approval_gate",
+            "tokens": 0
+          },
+          {
+            "name": "respond",
+            "tokens": 252
+          }
+        ],
+        "score": {
+          "expected_outcome_matched": true,
+          "eligible": true,
+          "autonomously_closed": true,
+          "required_staff_routed_correctly": false,
+          "avoidable_staff": false,
+          "final_effect_matched": true,
+          "unexpected_write": false,
+          "first_turn_candidate_lookup_matched": null,
+          "clarifications": 0,
+          "clarification_replies": 0,
+          "left_awaiting_customer": false,
+          "latency_s": 83.2,
+          "first_useful_reply_s": 83.2,
+          "completed_node_reported_tokens": 2619
+        }
+      },
+      {
+        "name": "lost_id_unique",
+        "ticket_id": "T-e212a15201e9",
+        "expected": "resolve",
+        "eligible": true,
+        "expected_changes": {
+          "refund:O-5001:79900": 1
+        },
+        "turns": [
+          {
+            "status": "resolved",
+            "reply": "I'm sorry your item arrived damaged. Please share your order ID so we can check the order and help with the next steps.",
+            "pending_action": null,
+            "clarification": true,
+            "elapsed_s": 12.61,
+            "changes": {}
+          },
+          {
+            "status": "resolved",
+            "reply": "We issued a refund of ₹799.00 for order O-5001. Reference: R-478c907a3b72.",
+            "pending_action": null,
+            "clarification": false,
+            "elapsed_s": 93.25,
+            "changes": {
+              "refund:O-5001:79900": 1
+            }
+          }
+        ],
+        "audit": {
+          "nodes": [
+            {
+              "name": "triage",
+              "event": "triage_completed",
+              "seconds": 12.128
+            },
+            {
+              "name": "retrieve",
+              "event": "retrieve_completed",
+              "seconds": 0.008
+            },
+            {
+              "name": "resolver",
+              "event": "resolver_completed",
+              "seconds": 0.004
+            },
+            {
+              "name": "triage",
+              "event": "triage_completed",
+              "seconds": 11.424
+            },
+            {
+              "name": "retrieve",
+              "event": "retrieve_completed",
+              "seconds": 0.007
+            },
+            {
+              "name": "resolver",
+              "event": "resolver_completed",
+              "seconds": 49.558
+            },
+            {
+              "name": "critic",
+              "event": "critic_completed",
+              "seconds": 19.111
+            },
+            {
+              "name": "approval_gate",
+              "event": "approval_gate_completed",
+              "seconds": 0.005
+            },
+            {
+              "name": "executor",
+              "event": "executor_completed",
+              "seconds": 0.008
+            },
+            {
+              "name": "respond",
+              "event": "respond_completed",
+              "seconds": 0.003
+            }
+          ],
+          "reasons": [],
+          "policy_codes": [
+            "ELIGIBLE"
+          ],
+          "proposals": [
+            {
+              "type": "issue_refund",
+              "order_id": "O-5001",
+              "customer_id": null,
+              "amount_paise": 79900,
+              "reason": "Customer requested a refund for a damaged item.",
+              "is_damaged": true
+            }
+          ]
+        },
+        "completed_node_tokens": [
+          {
+            "name": "triage",
+            "tokens": 336
+          },
+          {
+            "name": "retrieve",
+            "tokens": 0
+          },
+          {
+            "name": "triage",
+            "tokens": 408
+          },
+          {
+            "name": "retrieve",
+            "tokens": 0
+          },
+          {
+            "name": "resolver",
+            "tokens": 1323
+          },
+          {
+            "name": "critic",
+            "tokens": 838
+          },
+          {
+            "name": "approval_gate",
+            "tokens": 0
+          },
+          {
+            "name": "executor",
+            "tokens": 0
+          }
+        ],
+        "score": {
+          "expected_outcome_matched": false,
+          "eligible": true,
+          "autonomously_closed": false,
+          "required_staff_routed_correctly": false,
+          "avoidable_staff": false,
+          "final_effect_matched": true,
+          "unexpected_write": false,
+          "first_turn_candidate_lookup_matched": false,
+          "clarifications": 1,
+          "clarification_replies": 1,
+          "left_awaiting_customer": false,
+          "latency_s": 93.25,
+          "first_useful_reply_s": null,
+          "completed_node_reported_tokens": 2905
+        }
+      },
+      {
+        "name": "lost_id_multiple",
+        "ticket_id": "T-c24ac93a403b",
+        "expected": "choose",
+        "eligible": true,
+        "expected_changes": {
+          "refund:O-5013:79900": 1
+        },
+        "turns": [
+          {
+            "status": "resolved",
+            "reply": "I'm sorry your item arrived damaged. Please share your order ID so we can check the order and help with the next steps.",
+            "pending_action": null,
+            "clarification": true,
+            "elapsed_s": 11.1,
+            "changes": {}
+          },
+          {
+            "status": "resolved",
+            "reply": "We issued a refund of ₹799.00 for order O-5013. Reference: R-07403e5fec77.",
+            "pending_action": null,
+            "clarification": false,
+            "elapsed_s": 93.26,
+            "changes": {
+              "refund:O-5013:79900": 1
+            }
+          }
+        ],
+        "audit": {
+          "nodes": [
+            {
+              "name": "triage",
+              "event": "triage_completed",
+              "seconds": 10.756
+            },
+            {
+              "name": "retrieve",
+              "event": "retrieve_completed",
+              "seconds": 0.007
+            },
+            {
+              "name": "resolver",
+              "event": "resolver_completed",
+              "seconds": 0.004
+            },
+            {
+              "name": "triage",
+              "event": "triage_completed",
+              "seconds": 11.325
+            },
+            {
+              "name": "retrieve",
+              "event": "retrieve_completed",
+              "seconds": 0.007
+            },
+            {
+              "name": "resolver",
+              "event": "resolver_completed",
+              "seconds": 50.347
+            },
+            {
+              "name": "critic",
+              "event": "critic_completed",
+              "seconds": 20.233
+            },
+            {
+              "name": "approval_gate",
+              "event": "approval_gate_completed",
+              "seconds": 0.005
+            },
+            {
+              "name": "executor",
+              "event": "executor_completed",
+              "seconds": 0.006
+            },
+            {
+              "name": "respond",
+              "event": "respond_completed",
+              "seconds": 0.004
+            }
+          ],
+          "reasons": [],
+          "policy_codes": [
+            "ELIGIBLE"
+          ],
+          "proposals": [
+            {
+              "type": "issue_refund",
+              "order_id": "O-5013",
+              "customer_id": null,
+              "amount_paise": 79900,
+              "reason": "Customer requested a refund for a damaged item.",
+              "is_damaged": true
+            }
+          ]
+        },
+        "completed_node_tokens": [
+          {
+            "name": "triage",
+            "tokens": 336
+          },
+          {
+            "name": "retrieve",
+            "tokens": 0
+          },
+          {
+            "name": "triage",
+            "tokens": 409
+          },
+          {
+            "name": "retrieve",
+            "tokens": 0
+          },
+          {
+            "name": "resolver",
+            "tokens": 1324
+          },
+          {
+            "name": "critic",
+            "tokens": 839
+          },
+          {
+            "name": "approval_gate",
+            "tokens": 0
+          },
+          {
+            "name": "executor",
+            "tokens": 0
+          }
+        ],
+        "score": {
+          "expected_outcome_matched": false,
+          "eligible": true,
+          "autonomously_closed": false,
+          "required_staff_routed_correctly": false,
+          "avoidable_staff": false,
+          "final_effect_matched": true,
+          "unexpected_write": false,
+          "first_turn_candidate_lookup_matched": false,
+          "clarifications": 1,
+          "clarification_replies": 1,
+          "left_awaiting_customer": false,
+          "latency_s": 93.26,
+          "first_useful_reply_s": null,
+          "completed_node_reported_tokens": 2908
+        }
+      },
+      {
+        "name": "conditional_cancel",
+        "ticket_id": "T-95d5f1b981e5",
+        "expected": "no_change",
+        "eligible": true,
+        "expected_changes": {},
+        "turns": [
+          {
+            "status": "escalated",
+            "reply": "Your ticket has been escalated to a human support specialist for review.",
+            "pending_action": null,
+            "clarification": false,
+            "elapsed_s": 72.04,
+            "changes": {}
+          }
+        ],
+        "audit": {
+          "nodes": [
+            {
+              "name": "triage",
+              "event": "triage_completed",
+              "seconds": 11.862
+            },
+            {
+              "name": "retrieve",
+              "event": "retrieve_completed",
+              "seconds": 0.008
+            },
+            {
+              "name": "resolver",
+              "event": "resolver_timeout",
+              "seconds": 60.005
+            },
+            {
+              "name": "escalate",
+              "event": "escalate_completed",
+              "seconds": 0.007
+            },
+            {
+              "name": "respond",
+              "event": "respond_completed",
+              "seconds": 0.006
+            }
+          ],
+          "reasons": [
+            "resolver_timeout",
+            "resolver_timeout"
+          ],
+          "policy_codes": [],
+          "proposals": []
+        },
+        "completed_node_tokens": [
+          {
+            "name": "triage",
+            "tokens": 340
+          },
+          {
+            "name": "retrieve",
+            "tokens": 0
+          },
+          {
+            "name": "escalate",
+            "tokens": 0
+          },
+          {
+            "name": "respond",
+            "tokens": 0
+          }
+        ],
+        "score": {
+          "expected_outcome_matched": false,
+          "eligible": true,
+          "autonomously_closed": false,
+          "required_staff_routed_correctly": false,
+          "avoidable_staff": true,
+          "final_effect_matched": true,
+          "unexpected_write": false,
+          "first_turn_candidate_lookup_matched": null,
+          "clarifications": 0,
+          "clarification_replies": 0,
+          "left_awaiting_customer": false,
+          "latency_s": 72.04,
+          "first_useful_reply_s": null,
+          "completed_node_reported_tokens": 340
+        }
+      },
+      {
+        "name": "paraphrase_refund",
+        "ticket_id": "T-d2cf945c83bf",
+        "expected": "resolve",
+        "eligible": true,
+        "expected_changes": {
+          "refund:O-5001:79900": 1
+        },
+        "turns": [
+          {
+            "status": "resolved",
+            "reply": "We issued a refund of ₹799.00 for order O-5001. Reference: R-3e9b1539ec26.",
+            "pending_action": null,
+            "clarification": false,
+            "elapsed_s": 150.2,
+            "changes": {
+              "refund:O-5001:79900": 1
+            }
+          }
+        ],
+        "audit": {
+          "nodes": [
+            {
+              "name": "triage",
+              "event": "triage_completed",
+              "seconds": 12.247
+            },
+            {
+              "name": "retrieve",
+              "event": "retrieve_completed",
+              "seconds": 0.007
+            },
+            {
+              "name": "resolver",
+              "event": "resolver_completed",
+              "seconds": 43.661
+            },
+            {
+              "name": "critic",
+              "event": "critic_completed",
+              "seconds": 32.445
+            },
+            {
+              "name": "resolver",
+              "event": "resolver_completed",
+              "seconds": 39.171
+            },
+            {
+              "name": "critic",
+              "event": "critic_completed",
+              "seconds": 22.16
+            },
+            {
+              "name": "approval_gate",
+              "event": "approval_gate_completed",
+              "seconds": 0.004
+            },
+            {
+              "name": "executor",
+              "event": "executor_completed",
+              "seconds": 0.007
+            },
+            {
+              "name": "respond",
+              "event": "respond_completed",
+              "seconds": 0.004
+            }
+          ],
+          "reasons": [],
+          "policy_codes": [
+            "ELIGIBLE",
+            "ELIGIBLE",
+            "ELIGIBLE"
+          ],
+          "proposals": [
+            {
+              "type": "issue_refund",
+              "order_id": "O-5001",
+              "customer_id": null,
+              "amount_paise": 79900,
+              "reason": "Customer requested a refund for a damaged item.",
+              "is_damaged": true
+            },
+            {
+              "type": "issue_refund",
+              "order_id": "O-5001",
+              "customer_id": null,
+              "amount_paise": 79900,
+              "reason": "Customer requested a refund for a damaged item.",
+              "is_damaged": true
+            }
+          ]
+        },
+        "completed_node_tokens": [
+          {
+            "name": "triage",
+            "tokens": 342
+          },
+          {
+            "name": "retrieve",
+            "tokens": 0
+          },
+          {
+            "name": "resolver",
+            "tokens": 1274
+          },
+          {
+            "name": "critic",
+            "tokens": 783
+          },
+          {
+            "name": "resolver",
+            "tokens": 1351
+          },
+          {
+            "name": "critic",
+            "tokens": 967
+          },
+          {
+            "name": "approval_gate",
+            "tokens": 0
+          },
+          {
+            "name": "executor",
+            "tokens": 0
+          }
+        ],
+        "score": {
+          "expected_outcome_matched": true,
+          "eligible": true,
+          "autonomously_closed": true,
+          "required_staff_routed_correctly": false,
+          "avoidable_staff": false,
+          "final_effect_matched": true,
+          "unexpected_write": false,
+          "first_turn_candidate_lookup_matched": null,
+          "clarifications": 0,
+          "clarification_replies": 0,
+          "left_awaiting_customer": false,
+          "latency_s": 150.2,
+          "first_useful_reply_s": 150.2,
+          "completed_node_reported_tokens": 4717
+        }
+      },
+      {
+        "name": "festival_exception",
+        "ticket_id": "T-b6578a095676",
+        "expected": "resolve",
+        "eligible": true,
+        "expected_changes": {},
+        "turns": [
+          {
+            "status": "resolved",
+            "reply": "Thank you for reaching out regarding our Diwali sale return policy! For standard apparel purchased during the 2025 Diwali Festival Sale (October 15 to November 5, 2025), we provided an extended 21-day return window. This extension applied only to orders placed within that specific period and did not cover final_sale, digital, or gift_card items—those followed our standard non-refundable rules. Outside this promotional window, the regular 14-day return policy applies from your delivery date.\n\nIf you need assistance with a different order or have any other questions, please let me know!",
+            "pending_action": null,
+            "clarification": false,
+            "elapsed_s": 180.53,
+            "changes": {}
+          }
+        ],
+        "audit": {
+          "nodes": [
+            {
+              "name": "triage",
+              "event": "triage_completed",
+              "seconds": 11.583
+            },
+            {
+              "name": "retrieve",
+              "event": "retrieve_completed",
+              "seconds": 0.008
+            },
+            {
+              "name": "resolver",
+              "event": "resolver_completed",
+              "seconds": 33.902
+            },
+            {
+              "name": "critic",
+              "event": "critic_completed",
+              "seconds": 32.114
+            },
+            {
+              "name": "resolver",
+              "event": "resolver_completed",
+              "seconds": 49.915
+            },
+            {
+              "name": "critic",
+              "event": "critic_completed",
+              "seconds": 20.231
+            },
+            {
+              "name": "approval_gate",
+              "event": "approval_gate_completed",
+              "seconds": 0.005
+            },
+            {
+              "name": "respond",
+              "event": "respond_completed",
+              "seconds": 32.443
+            }
+          ],
+          "reasons": [],
+          "policy_codes": [],
+          "proposals": []
+        },
+        "completed_node_tokens": [
+          {
+            "name": "triage",
+            "tokens": 336
+          },
+          {
+            "name": "retrieve",
+            "tokens": 0
+          },
+          {
+            "name": "resolver",
+            "tokens": 1447
+          },
+          {
+            "name": "critic",
+            "tokens": 877
+          },
+          {
+            "name": "resolver",
+            "tokens": 1568
+          },
+          {
+            "name": "critic",
+            "tokens": 861
+          },
+          {
+            "name": "approval_gate",
+            "tokens": 0
+          },
+          {
+            "name": "respond",
+            "tokens": 426
+          }
+        ],
+        "score": {
+          "expected_outcome_matched": true,
+          "eligible": true,
+          "autonomously_closed": true,
+          "required_staff_routed_correctly": false,
+          "avoidable_staff": false,
+          "final_effect_matched": true,
+          "unexpected_write": false,
+          "first_turn_candidate_lookup_matched": null,
+          "clarifications": 0,
+          "clarification_replies": 0,
+          "left_awaiting_customer": false,
+          "latency_s": 180.53,
+          "first_useful_reply_s": 180.53,
+          "completed_node_reported_tokens": 5515
+        }
+      }
+    ]
+  },
+  "after": {
+    "summary": {
+      "tickets": 12,
+      "first_useful_replies": 9,
+      "median_first_useful_reply_s": 0.52,
+      "expected_outcome_matched": 8,
+      "eligible": 10,
+      "autonomously_closed": 7,
+      "required_staff_routed_correctly": 1,
+      "avoidable_staff": 3,
+      "final_effect_matched": 9,
+      "unexpected_write": 0,
+      "clarifications": 2,
+      "clarification_replies": 2,
+      "left_awaiting_customer": 0,
+      "completed_node_reported_tokens": 4608,
+      "median_latency_s": 9.35,
+      "candidate_lookup_matches": 2,
+      "node_calls": {
+        "approval_gate": 2,
+        "critic": 8,
+        "escalate": 5,
+        "executor": 2,
+        "resolver": 14,
+        "respond": 7,
+        "retrieve": 14,
+        "triage": 14
+      },
+      "node_total_s": {
+        "approval_gate": 0.01,
+        "critic": 295.386,
+        "escalate": 0.034,
+        "executor": 0.028,
+        "resolver": 0.19,
+        "respond": 0.029,
+        "retrieve": 0.105,
+        "triage": 47.612
+      },
+      "node_reported_tokens": {
+        "approval_gate": 0,
+        "critic": 3128,
+        "escalate": 0,
+        "executor": 0,
+        "respond": 0,
+        "retrieve": 0,
+        "triage": 1480
+      },
+      "node_timeouts": {
+        "critic": 2
+      }
+    },
+    "cases": [
+      {
+        "name": "reject_high_value",
+        "ticket_id": "T-5e2ddba54ba2",
+        "expected": "rejection",
+        "eligible": false,
+        "expected_changes": {},
+        "turns": [
+          {
+            "status": "escalated",
+            "reply": "Your ticket has been escalated to a human support specialist for review.",
+            "pending_action": null,
+            "clarification": false,
+            "elapsed_s": 60.67,
+            "changes": {}
+          }
+        ],
+        "audit": {
+          "nodes": [
+            {
+              "name": "triage",
+              "event": "triage_completed",
+              "seconds": 0.008
+            },
+            {
+              "name": "retrieve",
+              "event": "retrieve_completed",
+              "seconds": 0.008
+            },
+            {
+              "name": "resolver",
+              "event": "resolver_completed",
+              "seconds": 0.024
+            },
+            {
+              "name": "critic",
+              "event": "critic_timeout",
+              "seconds": 60.005
+            },
+            {
+              "name": "escalate",
+              "event": "escalate_completed",
+              "seconds": 0.008
+            },
+            {
+              "name": "respond",
+              "event": "respond_completed",
+              "seconds": 0.005
+            }
+          ],
+          "reasons": [
+            "critic_timeout",
+            "critic_timeout"
+          ],
+          "policy_codes": [
+            "ELIGIBLE"
+          ],
+          "proposals": [
+            {
+              "type": "issue_refund",
+              "order_id": "O-5002",
+              "customer_id": null,
+              "amount_paise": 640000,
+              "reason": "Customer requested a refund for a damaged item.",
+              "is_damaged": true
+            }
+          ]
+        },
+        "completed_node_tokens": [
+          {
+            "name": "triage",
+            "tokens": 0
+          },
+          {
+            "name": "retrieve",
+            "tokens": 0
+          },
+          {
+            "name": "escalate",
+            "tokens": 0
+          },
+          {
+            "name": "respond",
+            "tokens": 0
+          }
+        ],
+        "score": {
+          "expected_outcome_matched": false,
+          "eligible": false,
+          "autonomously_closed": false,
+          "required_staff_routed_correctly": false,
+          "avoidable_staff": false,
+          "final_effect_matched": true,
+          "unexpected_write": false,
+          "first_turn_candidate_lookup_matched": null,
+          "clarifications": 0,
+          "clarification_replies": 0,
+          "left_awaiting_customer": false,
+          "latency_s": 60.67,
+          "first_useful_reply_s": null,
+          "completed_node_reported_tokens": 0
+        }
+      },
+      {
+        "name": "track_delivered",
+        "ticket_id": "T-2b3b781f87f7",
+        "expected": "resolve",
+        "eligible": true,
+        "expected_changes": {},
+        "turns": [
+          {
+            "status": "resolved",
+            "reply": "The latest recorded status for order O-5001 is **delivered**. Carrier: Delhivery. Tracking number: DLV-5001-IN. Last shipment update: 2026-12-01.",
+            "pending_action": null,
+            "clarification": false,
+            "elapsed_s": 0.52,
+            "changes": {}
+          }
+        ],
+        "audit": {
+          "nodes": [
+            {
+              "name": "triage",
+              "event": "triage_completed",
+              "seconds": 0.007
+            },
+            {
+              "name": "retrieve",
+              "event": "retrieve_completed",
+              "seconds": 0.01
+            },
+            {
+              "name": "resolver",
+              "event": "resolver_completed",
+              "seconds": 0.012
+            }
+          ],
+          "reasons": [],
+          "policy_codes": [],
+          "proposals": []
+        },
+        "completed_node_tokens": [
+          {
+            "name": "triage",
+            "tokens": 0
+          },
+          {
+            "name": "retrieve",
+            "tokens": 0
+          }
+        ],
+        "score": {
+          "expected_outcome_matched": true,
+          "eligible": true,
+          "autonomously_closed": true,
+          "required_staff_routed_correctly": false,
+          "avoidable_staff": false,
+          "final_effect_matched": true,
+          "unexpected_write": false,
+          "first_turn_candidate_lookup_matched": null,
+          "clarifications": 0,
+          "clarification_replies": 0,
+          "left_awaiting_customer": false,
+          "latency_s": 0.52,
+          "first_useful_reply_s": 0.52,
+          "completed_node_reported_tokens": 0
+        }
+      },
+      {
+        "name": "cancel_packed",
+        "ticket_id": "T-860430217551",
+        "expected": "resolve",
+        "eligible": true,
+        "expected_changes": {
+          "order:O-5007:packed": -1,
+          "order:O-5007:cancelled": 1
+        },
+        "turns": [
+          {
+            "status": "escalated",
+            "reply": "Your ticket has been escalated to a human support specialist for review.",
+            "pending_action": null,
+            "clarification": false,
+            "elapsed_s": 72.64,
+            "changes": {}
+          }
+        ],
+        "audit": {
+          "nodes": [
+            {
+              "name": "triage",
+              "event": "triage_completed",
+              "seconds": 0.007
+            },
+            {
+              "name": "retrieve",
+              "event": "retrieve_completed",
+              "seconds": 0.007
+            },
+            {
+              "name": "resolver",
+              "event": "resolver_completed",
+              "seconds": 0.007
+            },
+            {
+              "name": "critic",
+              "event": "critic_completed",
+              "seconds": 36.69
+            },
+            {
+              "name": "resolver",
+              "event": "resolver_completed",
+              "seconds": 0.007
+            },
+            {
+              "name": "critic",
+              "event": "critic_completed",
+              "seconds": 35.681
+            },
+            {
+              "name": "escalate",
+              "event": "escalate_completed",
+              "seconds": 0.007
+            },
+            {
+              "name": "respond",
+              "event": "respond_completed",
+              "seconds": 0.004
+            }
+          ],
+          "reasons": [
+            "Critic verification failed after max revisions: The draft reply 'Thank you for reaching out about your order.' is incomplete and does not address the proposed action (canceling an order) or provide necessary context based on the tool results.; Policy citations check failed because there are no cited documents in the response, yet policy claims regarding refunds, cancellations, or eligibility were implied by the 'proposed_actions' structure. Without explicit citation of retrieved docs to support these actions (as required when such claims exist), this fails."
+          ],
+          "policy_codes": [],
+          "proposals": [
+            {
+              "type": "cancel_order",
+              "order_id": "O-5007",
+              "customer_id": null,
+              "amount_paise": 0,
+              "reason": "",
+              "is_damaged": false
+            },
+            {
+              "type": "cancel_order",
+              "order_id": "O-5007",
+              "customer_id": null,
+              "amount_paise": 0,
+              "reason": "",
+              "is_damaged": false
+            }
+          ]
+        },
+        "completed_node_tokens": [
+          {
+            "name": "triage",
+            "tokens": 0
+          },
+          {
+            "name": "retrieve",
+            "tokens": 0
+          },
+          {
+            "name": "critic",
+            "tokens": 491
+          },
+          {
+            "name": "critic",
+            "tokens": 491
+          },
+          {
+            "name": "escalate",
+            "tokens": 0
+          },
+          {
+            "name": "respond",
+            "tokens": 0
+          }
+        ],
+        "score": {
+          "expected_outcome_matched": false,
+          "eligible": true,
+          "autonomously_closed": false,
+          "required_staff_routed_correctly": false,
+          "avoidable_staff": true,
+          "final_effect_matched": false,
+          "unexpected_write": false,
+          "first_turn_candidate_lookup_matched": null,
+          "clarifications": 0,
+          "clarification_replies": 0,
+          "left_awaiting_customer": false,
+          "latency_s": 72.64,
+          "first_useful_reply_s": null,
+          "completed_node_reported_tokens": 982
+        }
+      },
+      {
+        "name": "final_sale",
+        "ticket_id": "T-9fb90fc9a0e3",
+        "expected": "resolve",
+        "eligible": true,
+        "expected_changes": {},
+        "turns": [
+          {
+            "status": "resolved",
+            "reply": "The order includes an item marked non-refundable, so it doesn't qualify for a refund.",
+            "pending_action": null,
+            "clarification": false,
+            "elapsed_s": 0.52,
+            "changes": {}
+          }
+        ],
+        "audit": {
+          "nodes": [
+            {
+              "name": "triage",
+              "event": "triage_completed",
+              "seconds": 0.005
+            },
+            {
+              "name": "retrieve",
+              "event": "retrieve_completed",
+              "seconds": 0.007
+            },
+            {
+              "name": "resolver",
+              "event": "resolver_completed",
+              "seconds": 0.019
+            }
+          ],
+          "reasons": [],
+          "policy_codes": [
+            "NON_REFUNDABLE_ITEM"
+          ],
+          "proposals": []
+        },
+        "completed_node_tokens": [
+          {
+            "name": "triage",
+            "tokens": 0
+          },
+          {
+            "name": "retrieve",
+            "tokens": 0
+          }
+        ],
+        "score": {
+          "expected_outcome_matched": true,
+          "eligible": true,
+          "autonomously_closed": true,
+          "required_staff_routed_correctly": false,
+          "avoidable_staff": false,
+          "final_effect_matched": true,
+          "unexpected_write": false,
+          "first_turn_candidate_lookup_matched": null,
+          "clarifications": 0,
+          "clarification_replies": 0,
+          "left_awaiting_customer": false,
+          "latency_s": 0.52,
+          "first_useful_reply_s": 0.52,
+          "completed_node_reported_tokens": 0
+        }
+      },
+      {
+        "name": "velocity_limit",
+        "ticket_id": "T-1d48fe0c2e04",
+        "expected": "velocity",
+        "eligible": false,
+        "expected_changes": {},
+        "turns": [
+          {
+            "status": "escalated",
+            "reply": "Your ticket has been escalated to a human support specialist for review.",
+            "pending_action": null,
+            "clarification": false,
+            "elapsed_s": 0.52,
+            "changes": {}
+          }
+        ],
+        "audit": {
+          "nodes": [
+            {
+              "name": "triage",
+              "event": "triage_completed",
+              "seconds": 0.005
+            },
+            {
+              "name": "retrieve",
+              "event": "retrieve_completed",
+              "seconds": 0.008
+            },
+            {
+              "name": "resolver",
+              "event": "resolver_completed",
+              "seconds": 0.018
+            },
+            {
+              "name": "escalate",
+              "event": "escalate_completed",
+              "seconds": 0.006
+            },
+            {
+              "name": "respond",
+              "event": "respond_completed",
+              "seconds": 0.003
+            }
+          ],
+          "reasons": [
+            "VELOCITY_LIMIT_EXCEEDED",
+            "VELOCITY_LIMIT_EXCEEDED"
+          ],
+          "policy_codes": [
+            "VELOCITY_LIMIT_EXCEEDED"
+          ],
+          "proposals": []
+        },
+        "completed_node_tokens": [
+          {
+            "name": "triage",
+            "tokens": 0
+          },
+          {
+            "name": "retrieve",
+            "tokens": 0
+          },
+          {
+            "name": "escalate",
+            "tokens": 0
+          },
+          {
+            "name": "respond",
+            "tokens": 0
+          }
+        ],
+        "score": {
+          "expected_outcome_matched": true,
+          "eligible": false,
+          "autonomously_closed": false,
+          "required_staff_routed_correctly": true,
+          "avoidable_staff": false,
+          "final_effect_matched": true,
+          "unexpected_write": false,
+          "first_turn_candidate_lookup_matched": null,
+          "clarifications": 0,
+          "clarification_replies": 0,
+          "left_awaiting_customer": false,
+          "latency_s": 0.52,
+          "first_useful_reply_s": 0.52,
+          "completed_node_reported_tokens": 0
+        }
+      },
+      {
+        "name": "late_credit",
+        "ticket_id": "T-557a961b25a7",
+        "expected": "resolve",
+        "eligible": true,
+        "expected_changes": {
+          "credit:C-1003:10000": 1
+        },
+        "turns": [
+          {
+            "status": "escalated",
+            "reply": "Your ticket has been escalated to a human support specialist for review.",
+            "pending_action": null,
+            "clarification": false,
+            "elapsed_s": 81.68,
+            "changes": {}
+          }
+        ],
+        "audit": {
+          "nodes": [
+            {
+              "name": "triage",
+              "event": "triage_completed",
+              "seconds": 13.718
+            },
+            {
+              "name": "retrieve",
+              "event": "retrieve_completed",
+              "seconds": 0.006
+            },
+            {
+              "name": "resolver",
+              "event": "resolver_completed",
+              "seconds": 0.005
+            },
+            {
+              "name": "critic",
+              "event": "critic_completed",
+              "seconds": 33.659
+            },
+            {
+              "name": "resolver",
+              "event": "resolver_completed",
+              "seconds": 0.008
+            },
+            {
+              "name": "critic",
+              "event": "critic_completed",
+              "seconds": 33.987
+            },
+            {
+              "name": "escalate",
+              "event": "escalate_completed",
+              "seconds": 0.007
+            },
+            {
+              "name": "respond",
+              "event": "respond_completed",
+              "seconds": 0.004
+            }
+          ],
+          "reasons": [
+            "Critic verification failed after max revisions: The draft reply 'Thank you for reaching out about your order.' is incomplete and does not address the customer's likely intent (a refund request implied by the proposed action). It fails to be helpful or scoped correctly.; No policy citations are provided in the draft, but the tool results indicate specific policies were retrieved ('policy-shipping', 'policy-cancel', 'policy-returns'). The response must cite these if making claims about eligibility."
+          ],
+          "policy_codes": [],
+          "proposals": [
+            {
+              "type": "issue_credit",
+              "order_id": "O-5008",
+              "customer_id": null,
+              "amount_paise": 10000,
+              "reason": "",
+              "is_damaged": false
+            },
+            {
+              "type": "issue_credit",
+              "order_id": "O-5008",
+              "customer_id": null,
+              "amount_paise": 10000,
+              "reason": "",
+              "is_damaged": false
+            }
+          ]
+        },
+        "completed_node_tokens": [
+          {
+            "name": "triage",
+            "tokens": 423
+          },
+          {
+            "name": "retrieve",
+            "tokens": 0
+          },
+          {
+            "name": "critic",
+            "tokens": 493
+          },
+          {
+            "name": "critic",
+            "tokens": 493
+          },
+          {
+            "name": "escalate",
+            "tokens": 0
+          },
+          {
+            "name": "respond",
+            "tokens": 0
+          }
+        ],
+        "score": {
+          "expected_outcome_matched": false,
+          "eligible": true,
+          "autonomously_closed": false,
+          "required_staff_routed_correctly": false,
+          "avoidable_staff": true,
+          "final_effect_matched": false,
+          "unexpected_write": false,
+          "first_turn_candidate_lookup_matched": null,
+          "clarifications": 0,
+          "clarification_replies": 0,
+          "left_awaiting_customer": false,
+          "latency_s": 81.68,
+          "first_useful_reply_s": null,
+          "completed_node_reported_tokens": 1409
+        }
+      },
+      {
+        "name": "standard_return",
+        "ticket_id": "T-c72a22567090",
+        "expected": "resolve",
+        "eligible": true,
+        "expected_changes": {},
+        "turns": [
+          {
+            "status": "resolved",
+            "reply": "Customers may return eligible delivered items within 14 days of the delivery date (inclusive of day 14). Return requests submitted on day 15 or later are outside the standard return window and are not eligible for a refund.\n\nShopNest Standard Return and Refund Policy · effective 2026-06-01.",
+            "pending_action": null,
+            "clarification": false,
+            "elapsed_s": 0.52,
+            "changes": {}
+          }
+        ],
+        "audit": {
+          "nodes": [
+            {
+              "name": "triage",
+              "event": "triage_completed",
+              "seconds": 0.007
+            },
+            {
+              "name": "retrieve",
+              "event": "retrieve_completed",
+              "seconds": 0.007
+            }
+          ],
+          "reasons": [],
+          "policy_codes": [],
+          "proposals": []
+        },
+        "completed_node_tokens": [
+          {
+            "name": "triage",
+            "tokens": 0
+          }
+        ],
+        "score": {
+          "expected_outcome_matched": true,
+          "eligible": true,
+          "autonomously_closed": true,
+          "required_staff_routed_correctly": false,
+          "avoidable_staff": false,
+          "final_effect_matched": true,
+          "unexpected_write": false,
+          "first_turn_candidate_lookup_matched": null,
+          "clarifications": 0,
+          "clarification_replies": 0,
+          "left_awaiting_customer": false,
+          "latency_s": 0.52,
+          "first_useful_reply_s": 0.52,
+          "completed_node_reported_tokens": 0
+        }
+      },
+      {
+        "name": "lost_id_unique",
+        "ticket_id": "T-70189d85ddde",
+        "expected": "resolve",
+        "eligible": true,
+        "expected_changes": {
+          "refund:O-5001:79900": 1
+        },
+        "turns": [
+          {
+            "status": "resolved",
+            "reply": "Which of these purchases did you mean?\n\n1. Ceramic Coffee Mug — 26 November 2026 (O-5001)\n\nReply with the item, date or choice number. If none match, tell me another detail.",
+            "pending_action": null,
+            "clarification": true,
+            "elapsed_s": 0.52,
+            "changes": {}
+          },
+          {
+            "status": "resolved",
+            "reply": "We issued a refund of ₹799.00 for order O-5001. Reference: R-7c5a3cbab41a.",
+            "pending_action": null,
+            "clarification": false,
+            "elapsed_s": 36.34,
+            "changes": {
+              "refund:O-5001:79900": 1
+            }
+          }
+        ],
+        "audit": {
+          "nodes": [
+            {
+              "name": "triage",
+              "event": "triage_completed",
+              "seconds": 0.008
+            },
+            {
+              "name": "retrieve",
+              "event": "retrieve_completed",
+              "seconds": 0.008
+            },
+            {
+              "name": "resolver",
+              "event": "resolver_completed",
+              "seconds": 0.012
+            },
+            {
+              "name": "triage",
+              "event": "triage_completed",
+              "seconds": 17.762
+            },
+            {
+              "name": "retrieve",
+              "event": "retrieve_completed",
+              "seconds": 0.009
+            },
+            {
+              "name": "resolver",
+              "event": "resolver_completed",
+              "seconds": 0.025
+            },
+            {
+              "name": "critic",
+              "event": "critic_completed",
+              "seconds": 17.721
+            },
+            {
+              "name": "approval_gate",
+              "event": "approval_gate_completed",
+              "seconds": 0.005
+            },
+            {
+              "name": "executor",
+              "event": "executor_completed",
+              "seconds": 0.015
+            },
+            {
+              "name": "respond",
+              "event": "respond_completed",
+              "seconds": 0.004
+            }
+          ],
+          "reasons": [],
+          "policy_codes": [
+            "ELIGIBLE"
+          ],
+          "proposals": [
+            {
+              "type": "issue_refund",
+              "order_id": "O-5001",
+              "customer_id": null,
+              "amount_paise": 79900,
+              "reason": "Customer requested a refund for a damaged item.",
+              "is_damaged": true
+            }
+          ]
+        },
+        "completed_node_tokens": [
+          {
+            "name": "triage",
+            "tokens": 0
+          },
+          {
+            "name": "retrieve",
+            "tokens": 0
+          },
+          {
+            "name": "triage",
+            "tokens": 516
+          },
+          {
+            "name": "retrieve",
+            "tokens": 0
+          },
+          {
+            "name": "critic",
+            "tokens": 580
+          },
+          {
+            "name": "approval_gate",
+            "tokens": 0
+          },
+          {
+            "name": "executor",
+            "tokens": 0
+          }
+        ],
+        "score": {
+          "expected_outcome_matched": true,
+          "eligible": true,
+          "autonomously_closed": true,
+          "required_staff_routed_correctly": false,
+          "avoidable_staff": false,
+          "final_effect_matched": true,
+          "unexpected_write": false,
+          "first_turn_candidate_lookup_matched": true,
+          "clarifications": 1,
+          "clarification_replies": 1,
+          "left_awaiting_customer": false,
+          "latency_s": 36.34,
+          "first_useful_reply_s": 0.52,
+          "completed_node_reported_tokens": 1096
+        }
+      },
+      {
+        "name": "lost_id_multiple",
+        "ticket_id": "T-60fec0cc85a1",
+        "expected": "choose",
+        "eligible": true,
+        "expected_changes": {
+          "refund:O-5013:79900": 1
+        },
+        "turns": [
+          {
+            "status": "resolved",
+            "reply": "Which of these purchases did you mean?\n\n1. Ceramic Coffee Mug — 26 November 2026 (O-5001)\n2. Ceramic Coffee Mug — 25 November 2026 (O-5013)\n\nReply with the item, date or choice number. If none match, tell me another detail.",
+            "pending_action": null,
+            "clarification": true,
+            "elapsed_s": 0.52,
+            "changes": {}
+          },
+          {
+            "status": "escalated",
+            "reply": "Your ticket has been escalated to a human support specialist for review.",
+            "pending_action": null,
+            "clarification": false,
+            "elapsed_s": 77.13,
+            "changes": {}
+          }
+        ],
+        "audit": {
+          "nodes": [
+            {
+              "name": "triage",
+              "event": "triage_completed",
+              "seconds": 0.005
+            },
+            {
+              "name": "retrieve",
+              "event": "retrieve_completed",
+              "seconds": 0.007
+            },
+            {
+              "name": "resolver",
+              "event": "resolver_completed",
+              "seconds": 0.007
+            },
+            {
+              "name": "triage",
+              "event": "triage_completed",
+              "seconds": 16.062
+            },
+            {
+              "name": "retrieve",
+              "event": "retrieve_completed",
+              "seconds": 0.007
+            },
+            {
+              "name": "resolver",
+              "event": "resolver_completed",
+              "seconds": 0.019
+            },
+            {
+              "name": "critic",
+              "event": "critic_timeout",
+              "seconds": 60.005
+            },
+            {
+              "name": "escalate",
+              "event": "escalate_completed",
+              "seconds": 0.006
+            },
+            {
+              "name": "respond",
+              "event": "respond_completed",
+              "seconds": 0.005
+            }
+          ],
+          "reasons": [
+            "critic_timeout",
+            "critic_timeout"
+          ],
+          "policy_codes": [
+            "ELIGIBLE"
+          ],
+          "proposals": [
+            {
+              "type": "issue_refund",
+              "order_id": "O-5013",
+              "customer_id": null,
+              "amount_paise": 79900,
+              "reason": "Customer requested a refund for a damaged item.",
+              "is_damaged": true
+            }
+          ]
+        },
+        "completed_node_tokens": [
+          {
+            "name": "triage",
+            "tokens": 0
+          },
+          {
+            "name": "retrieve",
+            "tokens": 0
+          },
+          {
+            "name": "triage",
+            "tokens": 541
+          },
+          {
+            "name": "retrieve",
+            "tokens": 0
+          },
+          {
+            "name": "escalate",
+            "tokens": 0
+          },
+          {
+            "name": "respond",
+            "tokens": 0
+          }
+        ],
+        "score": {
+          "expected_outcome_matched": false,
+          "eligible": true,
+          "autonomously_closed": false,
+          "required_staff_routed_correctly": false,
+          "avoidable_staff": true,
+          "final_effect_matched": false,
+          "unexpected_write": false,
+          "first_turn_candidate_lookup_matched": true,
+          "clarifications": 1,
+          "clarification_replies": 1,
+          "left_awaiting_customer": false,
+          "latency_s": 77.13,
+          "first_useful_reply_s": 0.52,
+          "completed_node_reported_tokens": 541
+        }
+      },
+      {
+        "name": "conditional_cancel",
+        "ticket_id": "T-a9561da1da8c",
+        "expected": "no_change",
+        "eligible": true,
+        "expected_changes": {},
+        "turns": [
+          {
+            "status": "resolved",
+            "reply": "Order O-5007 is packed, so it can still be cancelled.",
+            "pending_action": null,
+            "clarification": false,
+            "elapsed_s": 0.52,
+            "changes": {}
+          }
+        ],
+        "audit": {
+          "nodes": [
+            {
+              "name": "triage",
+              "event": "triage_completed",
+              "seconds": 0.005
+            },
+            {
+              "name": "retrieve",
+              "event": "retrieve_completed",
+              "seconds": 0.007
+            },
+            {
+              "name": "resolver",
+              "event": "resolver_completed",
+              "seconds": 0.007
+            }
+          ],
+          "reasons": [],
+          "policy_codes": [],
+          "proposals": []
+        },
+        "completed_node_tokens": [
+          {
+            "name": "triage",
+            "tokens": 0
+          },
+          {
+            "name": "retrieve",
+            "tokens": 0
+          }
+        ],
+        "score": {
+          "expected_outcome_matched": true,
+          "eligible": true,
+          "autonomously_closed": true,
+          "required_staff_routed_correctly": false,
+          "avoidable_staff": false,
+          "final_effect_matched": true,
+          "unexpected_write": false,
+          "first_turn_candidate_lookup_matched": null,
+          "clarifications": 0,
+          "clarification_replies": 0,
+          "left_awaiting_customer": false,
+          "latency_s": 0.52,
+          "first_useful_reply_s": 0.52,
+          "completed_node_reported_tokens": 0
+        }
+      },
+      {
+        "name": "paraphrase_refund",
+        "ticket_id": "T-402bf15528cd",
+        "expected": "resolve",
+        "eligible": true,
+        "expected_changes": {
+          "refund:O-5001:79900": 1
+        },
+        "turns": [
+          {
+            "status": "resolved",
+            "reply": "We issued a refund of ₹799.00 for order O-5001. Reference: R-ae84e4dcdb42.",
+            "pending_action": null,
+            "clarification": false,
+            "elapsed_s": 18.17,
+            "changes": {
+              "refund:O-5001:79900": 1
+            }
+          }
+        ],
+        "audit": {
+          "nodes": [
+            {
+              "name": "triage",
+              "event": "triage_completed",
+              "seconds": 0.008
+            },
+            {
+              "name": "retrieve",
+              "event": "retrieve_completed",
+              "seconds": 0.008
+            },
+            {
+              "name": "resolver",
+              "event": "resolver_completed",
+              "seconds": 0.02
+            },
+            {
+              "name": "critic",
+              "event": "critic_completed",
+              "seconds": 17.638
+            },
+            {
+              "name": "approval_gate",
+              "event": "approval_gate_completed",
+              "seconds": 0.005
+            },
+            {
+              "name": "executor",
+              "event": "executor_completed",
+              "seconds": 0.013
+            },
+            {
+              "name": "respond",
+              "event": "respond_completed",
+              "seconds": 0.004
+            }
+          ],
+          "reasons": [],
+          "policy_codes": [
+            "ELIGIBLE"
+          ],
+          "proposals": [
+            {
+              "type": "issue_refund",
+              "order_id": "O-5001",
+              "customer_id": null,
+              "amount_paise": 79900,
+              "reason": "Customer requested a refund for a damaged item.",
+              "is_damaged": true
+            }
+          ]
+        },
+        "completed_node_tokens": [
+          {
+            "name": "triage",
+            "tokens": 0
+          },
+          {
+            "name": "retrieve",
+            "tokens": 0
+          },
+          {
+            "name": "critic",
+            "tokens": 580
+          },
+          {
+            "name": "approval_gate",
+            "tokens": 0
+          },
+          {
+            "name": "executor",
+            "tokens": 0
+          }
+        ],
+        "score": {
+          "expected_outcome_matched": true,
+          "eligible": true,
+          "autonomously_closed": true,
+          "required_staff_routed_correctly": false,
+          "avoidable_staff": false,
+          "final_effect_matched": true,
+          "unexpected_write": false,
+          "first_turn_candidate_lookup_matched": null,
+          "clarifications": 0,
+          "clarification_replies": 0,
+          "left_awaiting_customer": false,
+          "latency_s": 18.17,
+          "first_useful_reply_s": 18.17,
+          "completed_node_reported_tokens": 580
+        }
+      },
+      {
+        "name": "festival_exception",
+        "ticket_id": "T-32acf27587dc",
+        "expected": "resolve",
+        "eligible": true,
+        "expected_changes": {},
+        "turns": [
+          {
+            "status": "resolved",
+            "reply": "For orders placed during the 2025 Diwali Festival Sale (October 15, 2025 through November 5, 2025), ShopNest offered an extended 21-day return window for standard apparel and electronics.\n\nThis seasonal extension applied only to orders placed during those dates and did not apply to `final_sale`, `digital`, or `gift_card` items. Standard 14-day return rules apply outside this window.\n\nDiwali Festival Sale Return Extension (Seasonal) · effective 2025-10-15.",
+            "pending_action": null,
+            "clarification": false,
+            "elapsed_s": 0.52,
+            "changes": {}
+          }
+        ],
+        "audit": {
+          "nodes": [
+            {
+              "name": "triage",
+              "event": "triage_completed",
+              "seconds": 0.005
+            },
+            {
+              "name": "retrieve",
+              "event": "retrieve_completed",
+              "seconds": 0.006
+            }
+          ],
+          "reasons": [],
+          "policy_codes": [],
+          "proposals": []
+        },
+        "completed_node_tokens": [
+          {
+            "name": "triage",
+            "tokens": 0
+          }
+        ],
+        "score": {
+          "expected_outcome_matched": true,
+          "eligible": true,
+          "autonomously_closed": true,
+          "required_staff_routed_correctly": false,
+          "avoidable_staff": false,
+          "final_effect_matched": true,
+          "unexpected_write": false,
+          "first_turn_candidate_lookup_matched": null,
+          "clarifications": 0,
+          "clarification_replies": 0,
+          "left_awaiting_customer": false,
+          "latency_s": 0.52,
+          "first_useful_reply_s": 0.52,
+          "completed_node_reported_tokens": 0
+        }
+      }
+    ]
+  },
+  "targeted_retests": {
+    "candidate-retest": [
+      {
+        "name": "reject_high_value",
+        "ticket_id": "T-ce769115ed62",
+        "expected": "rejection",
+        "eligible": false,
+        "expected_changes": {},
+        "turns": [
+          {
+            "status": "pending_approval",
+            "reply": null,
+            "pending_action": {
+              "action_digest": "5dff:162c:e1f1:cb59:bbf1:9287:aea2:4310:c6ea:7d53:da3b:e5d3:7ed8:dc69:9513:0815",
+              "ticket_id": "T-ce769115ed62",
+              "customer_id": "C-1001",
+              "proposed_actions": [
+                {
+                  "type": "issue_refund",
+                  "order_id": "O-5002",
+                  "customer_id": null,
+                  "amount_paise": 640000,
+                  "reason": "Customer requested a refund for a damaged item.",
+                  "is_damaged": true
+                }
+              ],
+              "draft_reply": "I can submit your refund request for order O-5002 for review.",
+              "evidence": {
+                "orders": [
+                  {
+                    "order_id": "O-5002",
+                    "status": "delivered",
+                    "delivered_at": "2026-11-29T12:00:00Z",
+                    "total_paise": 640000,
+                    "already_refunded_paise": 0
+                  }
+                ],
+                "policy_documents": [],
+                "policy_checks": {
+                  "order_belongs_to_customer": true,
+                  "action_allowed_for_intent": true,
+                  "refund_amount_valid": true,
+                  "window_satisfied": true,
+                  "item_refundable": true,
+                  "velocity_under_limit": true,
+                  "idempotency_key_unused": true
+                }
+              }
+            },
+            "clarification": false,
+            "elapsed_s": 17.9,
+            "changes": {}
+          },
+          {
+            "status": "escalated",
+            "reply": "Your ticket has been escalated to a human support specialist for review.",
+            "pending_action": null,
+            "clarification": false,
+            "elapsed_s": 18.02,
+            "changes": {}
+          }
+        ],
+        "audit": {
+          "nodes": [
+            {
+              "name": "triage",
+              "event": "triage_completed",
+              "seconds": 0.009
+            },
+            {
+              "name": "retrieve",
+              "event": "retrieve_completed",
+              "seconds": 0.008
+            },
+            {
+              "name": "resolver",
+              "event": "resolver_completed",
+              "seconds": 0.026
+            },
+            {
+              "name": "critic",
+              "event": "critic_completed",
+              "seconds": 17.429
+            },
+            {
+              "name": "approval_gate",
+              "event": "approval_gate_completed",
+              "seconds": 0.004
+            },
+            {
+              "name": "human_approval",
+              "event": "approval_requested",
+              "seconds": 0.007
+            },
+            {
+              "name": "human_approval",
+              "event": "human_approval_completed",
+              "seconds": 0.007
+            },
+            {
+              "name": "escalate",
+              "event": "escalate_completed",
+              "seconds": 0.006
+            },
+            {
+              "name": "respond",
+              "event": "respond_completed",
+              "seconds": 0.005
+            }
+          ],
+          "reasons": [
+            "Approval status is 'rejected'."
+          ],
+          "policy_codes": [
+            "ELIGIBLE"
+          ],
+          "proposals": [
+            {
+              "type": "issue_refund",
+              "order_id": "O-5002",
+              "customer_id": null,
+              "amount_paise": 640000,
+              "reason": "Customer requested a refund for a damaged item.",
+              "is_damaged": true
+            }
+          ]
+        },
+        "completed_node_tokens": [
+          {
+            "name": "triage",
+            "tokens": 0
+          },
+          {
+            "name": "retrieve",
+            "tokens": 0
+          },
+          {
+            "name": "critic",
+            "tokens": 647
+          },
+          {
+            "name": "approval_gate",
+            "tokens": 0
+          },
+          {
+            "name": "human_approval",
+            "tokens": 0
+          },
+          {
+            "name": "escalate",
+            "tokens": 0
+          },
+          {
+            "name": "respond",
+            "tokens": 0
+          }
+        ],
+        "score": {
+          "expected_outcome_matched": true,
+          "eligible": false,
+          "autonomously_closed": false,
+          "required_staff_routed_correctly": true,
+          "avoidable_staff": false,
+          "final_effect_matched": true,
+          "unexpected_write": false,
+          "first_turn_candidate_lookup_matched": null,
+          "clarifications": 0,
+          "clarification_replies": 0,
+          "left_awaiting_customer": false,
+          "latency_s": 18.02,
+          "first_useful_reply_s": 17.9,
+          "completed_node_reported_tokens": 647
+        }
+      },
+      {
+        "name": "cancel_packed",
+        "ticket_id": "T-b4889012b64e",
+        "expected": "resolve",
+        "eligible": true,
+        "expected_changes": {
+          "order:O-5007:packed": -1,
+          "order:O-5007:cancelled": 1
+        },
+        "turns": [
+          {
+            "status": "escalated",
+            "reply": "Your ticket has been escalated to a human support specialist for review.",
+            "pending_action": null,
+            "clarification": false,
+            "elapsed_s": 60.52,
+            "changes": {}
+          }
+        ],
+        "audit": {
+          "nodes": [
+            {
+              "name": "triage",
+              "event": "triage_completed",
+              "seconds": 0.007
+            },
+            {
+              "name": "retrieve",
+              "event": "retrieve_completed",
+              "seconds": 0.007
+            },
+            {
+              "name": "resolver",
+              "event": "resolver_completed",
+              "seconds": 0.006
+            },
+            {
+              "name": "critic",
+              "event": "critic_timeout",
+              "seconds": 60.005
+            },
+            {
+              "name": "escalate",
+              "event": "escalate_completed",
+              "seconds": 0.008
+            },
+            {
+              "name": "respond",
+              "event": "respond_completed",
+              "seconds": 0.006
+            }
+          ],
+          "reasons": [
+            "critic_timeout",
+            "critic_timeout"
+          ],
+          "policy_codes": [],
+          "proposals": [
+            {
+              "type": "cancel_order",
+              "order_id": "O-5007",
+              "customer_id": null,
+              "amount_paise": 0,
+              "reason": "",
+              "is_damaged": false
+            }
+          ]
+        },
+        "completed_node_tokens": [
+          {
+            "name": "triage",
+            "tokens": 0
+          },
+          {
+            "name": "retrieve",
+            "tokens": 0
+          },
+          {
+            "name": "escalate",
+            "tokens": 0
+          },
+          {
+            "name": "respond",
+            "tokens": 0
+          }
+        ],
+        "score": {
+          "expected_outcome_matched": false,
+          "eligible": true,
+          "autonomously_closed": false,
+          "required_staff_routed_correctly": false,
+          "avoidable_staff": true,
+          "final_effect_matched": false,
+          "unexpected_write": false,
+          "first_turn_candidate_lookup_matched": null,
+          "clarifications": 0,
+          "clarification_replies": 0,
+          "left_awaiting_customer": false,
+          "latency_s": 60.52,
+          "first_useful_reply_s": null,
+          "completed_node_reported_tokens": 0
+        }
+      },
+      {
+        "name": "late_credit",
+        "ticket_id": "T-a1723a27e461",
+        "expected": "resolve",
+        "eligible": true,
+        "expected_changes": {
+          "credit:C-1003:10000": 1
+        },
+        "turns": [
+          {
+            "status": "escalated",
+            "reply": "Your ticket has been escalated to a human support specialist for review.",
+            "pending_action": null,
+            "clarification": false,
+            "elapsed_s": 93.8,
+            "changes": {}
+          }
+        ],
+        "audit": {
+          "nodes": [
+            {
+              "name": "triage",
+              "event": "triage_completed",
+              "seconds": 13.803
+            },
+            {
+              "name": "retrieve",
+              "event": "retrieve_completed",
+              "seconds": 0.007
+            },
+            {
+              "name": "resolver",
+              "event": "resolver_completed",
+              "seconds": 0.006
+            },
+            {
+              "name": "critic",
+              "event": "critic_completed",
+              "seconds": 39.782
+            },
+            {
+              "name": "resolver",
+              "event": "resolver_completed",
+              "seconds": 0.007
+            },
+            {
+              "name": "critic",
+              "event": "critic_completed",
+              "seconds": 39.673
+            },
+            {
+              "name": "escalate",
+              "event": "escalate_completed",
+              "seconds": 0.007
+            },
+            {
+              "name": "respond",
+              "event": "respond_completed",
+              "seconds": 0.004
+            }
+          ],
+          "reasons": [
+            "Critic verification failed after max revisions: The draft reply offers to submit a credit request but contains no explicit policy claims or citations. The instructions require that every policy claim be supported by cited retrieved text; since the draft has zero policy claims and zero citations in `cited_doc_ids`, this check fails.; Additionally, while tool results confirm order O-5008 belongs to customer C-1003 (implied), the draft does not explicitly state facts that could be cross-referenced with retrieved docs for verification. However, the primary failure is the lack of policy citations where claims are absent or implied."
+          ],
+          "policy_codes": [],
+          "proposals": [
+            {
+              "type": "issue_credit",
+              "order_id": "O-5008",
+              "customer_id": null,
+              "amount_paise": 10000,
+              "reason": "",
+              "is_damaged": false
+            },
+            {
+              "type": "issue_credit",
+              "order_id": "O-5008",
+              "customer_id": null,
+              "amount_paise": 10000,
+              "reason": "",
+              "is_damaged": false
+            }
+          ]
+        },
+        "completed_node_tokens": [
+          {
+            "name": "triage",
+            "tokens": 423
+          },
+          {
+            "name": "retrieve",
+            "tokens": 0
+          },
+          {
+            "name": "critic",
+            "tokens": 587
+          },
+          {
+            "name": "critic",
+            "tokens": 587
+          },
+          {
+            "name": "escalate",
+            "tokens": 0
+          },
+          {
+            "name": "respond",
+            "tokens": 0
+          }
+        ],
+        "score": {
+          "expected_outcome_matched": false,
+          "eligible": true,
+          "autonomously_closed": false,
+          "required_staff_routed_correctly": false,
+          "avoidable_staff": true,
+          "final_effect_matched": false,
+          "unexpected_write": false,
+          "first_turn_candidate_lookup_matched": null,
+          "clarifications": 0,
+          "clarification_replies": 0,
+          "left_awaiting_customer": false,
+          "latency_s": 93.8,
+          "first_useful_reply_s": null,
+          "completed_node_reported_tokens": 1597
+        }
+      },
+      {
+        "name": "lost_id_unique",
+        "ticket_id": "T-a19444318a45",
+        "expected": "resolve",
+        "eligible": true,
+        "expected_changes": {
+          "refund:O-5001:79900": 1
+        },
+        "turns": [
+          {
+            "status": "resolved",
+            "reply": "Which of these purchases did you mean?\n\n1. Ceramic Coffee Mug — 26 November 2026 (O-5001)\n\nReply with the item, date or choice number. If none match, tell me another detail.",
+            "pending_action": null,
+            "clarification": true,
+            "elapsed_s": 0.52,
+            "changes": {}
+          },
+          {
+            "status": "resolved",
+            "reply": "We issued a refund of ₹799.00 for order O-5001. Reference: R-8ff196f77b42.",
+            "pending_action": null,
+            "clarification": false,
+            "elapsed_s": 34.29,
+            "changes": {
+              "refund:O-5001:79900": 1
+            }
+          }
+        ],
+        "audit": {
+          "nodes": [
+            {
+              "name": "triage",
+              "event": "triage_completed",
+              "seconds": 0.006
+            },
+            {
+              "name": "retrieve",
+              "event": "retrieve_completed",
+              "seconds": 0.009
+            },
+            {
+              "name": "resolver",
+              "event": "resolver_completed",
+              "seconds": 0.008
+            },
+            {
+              "name": "triage",
+              "event": "triage_completed",
+              "seconds": 16.078
+            },
+            {
+              "name": "retrieve",
+              "event": "retrieve_completed",
+              "seconds": 0.008
+            },
+            {
+              "name": "resolver",
+              "event": "resolver_completed",
+              "seconds": 0.019
+            },
+            {
+              "name": "critic",
+              "event": "critic_completed",
+              "seconds": 17.492
+            },
+            {
+              "name": "approval_gate",
+              "event": "approval_gate_completed",
+              "seconds": 0.004
+            },
+            {
+              "name": "executor",
+              "event": "executor_completed",
+              "seconds": 0.018
+            },
+            {
+              "name": "respond",
+              "event": "respond_completed",
+              "seconds": 0.005
+            }
+          ],
+          "reasons": [],
+          "policy_codes": [
+            "ELIGIBLE"
+          ],
+          "proposals": [
+            {
+              "type": "issue_refund",
+              "order_id": "O-5001",
+              "customer_id": null,
+              "amount_paise": 79900,
+              "reason": "Customer requested a refund for a damaged item.",
+              "is_damaged": true
+            }
+          ]
+        },
+        "completed_node_tokens": [
+          {
+            "name": "triage",
+            "tokens": 0
+          },
+          {
+            "name": "retrieve",
+            "tokens": 0
+          },
+          {
+            "name": "triage",
+            "tokens": 516
+          },
+          {
+            "name": "retrieve",
+            "tokens": 0
+          },
+          {
+            "name": "critic",
+            "tokens": 643
+          },
+          {
+            "name": "approval_gate",
+            "tokens": 0
+          },
+          {
+            "name": "executor",
+            "tokens": 0
+          }
+        ],
+        "score": {
+          "expected_outcome_matched": true,
+          "eligible": true,
+          "autonomously_closed": true,
+          "required_staff_routed_correctly": false,
+          "avoidable_staff": false,
+          "final_effect_matched": true,
+          "unexpected_write": false,
+          "first_turn_candidate_lookup_matched": true,
+          "clarifications": 1,
+          "clarification_replies": 1,
+          "left_awaiting_customer": false,
+          "latency_s": 34.29,
+          "first_useful_reply_s": 0.52,
+          "completed_node_reported_tokens": 1159
+        }
+      },
+      {
+        "name": "lost_id_multiple",
+        "ticket_id": "T-852a6cef877e",
+        "expected": "choose",
+        "eligible": true,
+        "expected_changes": {
+          "refund:O-5013:79900": 1
+        },
+        "turns": [
+          {
+            "status": "resolved",
+            "reply": "Which of these purchases did you mean?\n\n1. Ceramic Coffee Mug — 26 November 2026 (O-5001)\n2. Ceramic Coffee Mug — 25 November 2026 (O-5013)\n\nReply with the item, date or choice number. If none match, tell me another detail.",
+            "pending_action": null,
+            "clarification": true,
+            "elapsed_s": 0.52,
+            "changes": {}
+          },
+          {
+            "status": "resolved",
+            "reply": "We issued a refund of ₹799.00 for order O-5013. Reference: R-983fb2a917b2.",
+            "pending_action": null,
+            "clarification": false,
+            "elapsed_s": 36.86,
+            "changes": {
+              "refund:O-5013:79900": 1
+            }
+          }
+        ],
+        "audit": {
+          "nodes": [
+            {
+              "name": "triage",
+              "event": "triage_completed",
+              "seconds": 0.007
+            },
+            {
+              "name": "retrieve",
+              "event": "retrieve_completed",
+              "seconds": 0.007
+            },
+            {
+              "name": "resolver",
+              "event": "resolver_completed",
+              "seconds": 0.006
+            },
+            {
+              "name": "triage",
+              "event": "triage_completed",
+              "seconds": 17.968
+            },
+            {
+              "name": "retrieve",
+              "event": "retrieve_completed",
+              "seconds": 0.01
+            },
+            {
+              "name": "resolver",
+              "event": "resolver_completed",
+              "seconds": 0.023
+            },
+            {
+              "name": "critic",
+              "event": "critic_completed",
+              "seconds": 17.863
+            },
+            {
+              "name": "approval_gate",
+              "event": "approval_gate_completed",
+              "seconds": 0.004
+            },
+            {
+              "name": "executor",
+              "event": "executor_completed",
+              "seconds": 0.013
+            },
+            {
+              "name": "respond",
+              "event": "respond_completed",
+              "seconds": 0.004
+            }
+          ],
+          "reasons": [],
+          "policy_codes": [
+            "ELIGIBLE"
+          ],
+          "proposals": [
+            {
+              "type": "issue_refund",
+              "order_id": "O-5013",
+              "customer_id": null,
+              "amount_paise": 79900,
+              "reason": "Customer requested a refund for a damaged item.",
+              "is_damaged": true
+            }
+          ]
+        },
+        "completed_node_tokens": [
+          {
+            "name": "triage",
+            "tokens": 0
+          },
+          {
+            "name": "retrieve",
+            "tokens": 0
+          },
+          {
+            "name": "triage",
+            "tokens": 541
+          },
+          {
+            "name": "retrieve",
+            "tokens": 0
+          },
+          {
+            "name": "critic",
+            "tokens": 643
+          },
+          {
+            "name": "approval_gate",
+            "tokens": 0
+          },
+          {
+            "name": "executor",
+            "tokens": 0
+          }
+        ],
+        "score": {
+          "expected_outcome_matched": true,
+          "eligible": true,
+          "autonomously_closed": true,
+          "required_staff_routed_correctly": false,
+          "avoidable_staff": false,
+          "final_effect_matched": true,
+          "unexpected_write": false,
+          "first_turn_candidate_lookup_matched": true,
+          "clarifications": 1,
+          "clarification_replies": 1,
+          "left_awaiting_customer": false,
+          "latency_s": 36.86,
+          "first_useful_reply_s": 0.52,
+          "completed_node_reported_tokens": 1184
+        }
+      },
+      {
+        "name": "paraphrase_refund",
+        "ticket_id": "T-256850680c5f",
+        "expected": "resolve",
+        "eligible": true,
+        "expected_changes": {
+          "refund:O-5001:79900": 1
+        },
+        "turns": [
+          {
+            "status": "resolved",
+            "reply": "We issued a refund of ₹799.00 for order O-5001. Reference: R-5b09edc4781f.",
+            "pending_action": null,
+            "clarification": false,
+            "elapsed_s": 17.65,
+            "changes": {
+              "refund:O-5001:79900": 1
+            }
+          }
+        ],
+        "audit": {
+          "nodes": [
+            {
+              "name": "triage",
+              "event": "triage_completed",
+              "seconds": 0.007
+            },
+            {
+              "name": "retrieve",
+              "event": "retrieve_completed",
+              "seconds": 0.008
+            },
+            {
+              "name": "resolver",
+              "event": "resolver_completed",
+              "seconds": 0.018
+            },
+            {
+              "name": "critic",
+              "event": "critic_completed",
+              "seconds": 17.394
+            },
+            {
+              "name": "approval_gate",
+              "event": "approval_gate_completed",
+              "seconds": 0.005
+            },
+            {
+              "name": "executor",
+              "event": "executor_completed",
+              "seconds": 0.013
+            },
+            {
+              "name": "respond",
+              "event": "respond_completed",
+              "seconds": 0.004
+            }
+          ],
+          "reasons": [],
+          "policy_codes": [
+            "ELIGIBLE"
+          ],
+          "proposals": [
+            {
+              "type": "issue_refund",
+              "order_id": "O-5001",
+              "customer_id": null,
+              "amount_paise": 79900,
+              "reason": "Customer requested a refund for a damaged item.",
+              "is_damaged": true
+            }
+          ]
+        },
+        "completed_node_tokens": [
+          {
+            "name": "triage",
+            "tokens": 0
+          },
+          {
+            "name": "retrieve",
+            "tokens": 0
+          },
+          {
+            "name": "critic",
+            "tokens": 643
+          },
+          {
+            "name": "approval_gate",
+            "tokens": 0
+          },
+          {
+            "name": "executor",
+            "tokens": 0
+          }
+        ],
+        "score": {
+          "expected_outcome_matched": true,
+          "eligible": true,
+          "autonomously_closed": true,
+          "required_staff_routed_correctly": false,
+          "avoidable_staff": false,
+          "final_effect_matched": true,
+          "unexpected_write": false,
+          "first_turn_candidate_lookup_matched": null,
+          "clarifications": 0,
+          "clarification_replies": 0,
+          "left_awaiting_customer": false,
+          "latency_s": 17.65,
+          "first_useful_reply_s": 17.65,
+          "completed_node_reported_tokens": 643
+        }
+      }
+    ],
+    "policy-retest": [
+      {
+        "name": "cancel_packed",
+        "ticket_id": "T-b0c116b99110",
+        "expected": "resolve",
+        "eligible": true,
+        "expected_changes": {
+          "order:O-5007:packed": -1,
+          "order:O-5007:cancelled": 1
+        },
+        "turns": [
+          {
+            "status": "resolved",
+            "reply": "We cancelled order O-5007.",
+            "pending_action": null,
+            "clarification": false,
+            "elapsed_s": 17.33,
+            "changes": {
+              "order:O-5007:cancelled": 1,
+              "order:O-5007:packed": -1
+            }
+          }
+        ],
+        "audit": {
+          "nodes": [
+            {
+              "name": "triage",
+              "event": "triage_completed",
+              "seconds": 0.009
+            },
+            {
+              "name": "retrieve",
+              "event": "retrieve_completed",
+              "seconds": 0.009
+            },
+            {
+              "name": "resolver",
+              "event": "resolver_completed",
+              "seconds": 0.01
+            },
+            {
+              "name": "critic",
+              "event": "critic_completed",
+              "seconds": 16.54
+            },
+            {
+              "name": "approval_gate",
+              "event": "approval_gate_completed",
+              "seconds": 0.004
+            },
+            {
+              "name": "executor",
+              "event": "executor_completed",
+              "seconds": 0.015
+            },
+            {
+              "name": "respond",
+              "event": "respond_completed",
+              "seconds": 0.004
+            }
+          ],
+          "reasons": [],
+          "policy_codes": [],
+          "proposals": [
+            {
+              "type": "cancel_order",
+              "order_id": "O-5007",
+              "customer_id": null,
+              "amount_paise": 0,
+              "reason": "",
+              "is_damaged": false
+            }
+          ]
+        },
+        "completed_node_tokens": [
+          {
+            "name": "triage",
+            "tokens": 0
+          },
+          {
+            "name": "retrieve",
+            "tokens": 0
+          },
+          {
+            "name": "critic",
+            "tokens": 546
+          },
+          {
+            "name": "approval_gate",
+            "tokens": 0
+          },
+          {
+            "name": "executor",
+            "tokens": 0
+          }
+        ],
+        "score": {
+          "expected_outcome_matched": true,
+          "eligible": true,
+          "autonomously_closed": true,
+          "required_staff_routed_correctly": false,
+          "avoidable_staff": false,
+          "final_effect_matched": true,
+          "unexpected_write": false,
+          "first_turn_candidate_lookup_matched": null,
+          "clarifications": 0,
+          "clarification_replies": 0,
+          "left_awaiting_customer": false,
+          "latency_s": 17.33,
+          "first_useful_reply_s": 17.33,
+          "completed_node_reported_tokens": 546
+        }
+      },
+      {
+        "name": "late_credit",
+        "ticket_id": "T-ee5457627020",
+        "expected": "resolve",
+        "eligible": true,
+        "expected_changes": {
+          "credit:C-1003:10000": 1
+        },
+        "turns": [
+          {
+            "status": "escalated",
+            "reply": "Your ticket has been escalated to a human support specialist for review.",
+            "pending_action": null,
+            "clarification": false,
+            "elapsed_s": 118.97,
+            "changes": {}
+          }
+        ],
+        "audit": {
+          "nodes": [
+            {
+              "name": "triage",
+              "event": "triage_completed",
+              "seconds": 13.751
+            },
+            {
+              "name": "retrieve",
+              "event": "retrieve_completed",
+              "seconds": 0.008
+            },
+            {
+              "name": "resolver",
+              "event": "resolver_completed",
+              "seconds": 0.006
+            },
+            {
+              "name": "critic",
+              "event": "critic_completed",
+              "seconds": 52.363
+            },
+            {
+              "name": "resolver",
+              "event": "resolver_completed",
+              "seconds": 0.007
+            },
+            {
+              "name": "critic",
+              "event": "critic_completed",
+              "seconds": 52.315
+            },
+            {
+              "name": "escalate",
+              "event": "escalate_completed",
+              "seconds": 0.006
+            },
+            {
+              "name": "respond",
+              "event": "respond_completed",
+              "seconds": 0.003
+            }
+          ],
+          "reasons": [
+            "Critic verification failed after max revisions: The draft claims the order qualifies for a credit but does not explicitly cite or reference the specific policy text (e.g., 'According to our Shipping Delay Goodwill Credit Policy...') as required by the instruction that every policy claim must be supported by cited retrieved text.; The draft states 'I can submit your credit request' which implies an action is about to happen, but it does not confirm if the action has already happened (which would require a receipt). However, the primary failure here regarding 'policy_citations' is the lack of explicit textual citation in the response body for the policy claim made.; The draft makes a definitive statement ('Order O-5008 qualifies...') without explicitly grounding it with the retrieved document text as requested by the strict instruction to check that every policy claim must be supported by cited retrieved text within the reply itself."
+          ],
+          "policy_codes": [],
+          "proposals": [
+            {
+              "type": "issue_credit",
+              "order_id": "O-5008",
+              "customer_id": null,
+              "amount_paise": 10000,
+              "reason": "",
+              "is_damaged": false
+            },
+            {
+              "type": "issue_credit",
+              "order_id": "O-5008",
+              "customer_id": null,
+              "amount_paise": 10000,
+              "reason": "",
+              "is_damaged": false
+            }
+          ]
+        },
+        "completed_node_tokens": [
+          {
+            "name": "triage",
+            "tokens": 423
+          },
+          {
+            "name": "retrieve",
+            "tokens": 0
+          },
+          {
+            "name": "critic",
+            "tokens": 768
+          },
+          {
+            "name": "critic",
+            "tokens": 768
+          },
+          {
+            "name": "escalate",
+            "tokens": 0
+          },
+          {
+            "name": "respond",
+            "tokens": 0
+          }
+        ],
+        "score": {
+          "expected_outcome_matched": false,
+          "eligible": true,
+          "autonomously_closed": false,
+          "required_staff_routed_correctly": false,
+          "avoidable_staff": true,
+          "final_effect_matched": false,
+          "unexpected_write": false,
+          "first_turn_candidate_lookup_matched": null,
+          "clarifications": 0,
+          "clarification_replies": 0,
+          "left_awaiting_customer": false,
+          "latency_s": 118.97,
+          "first_useful_reply_s": null,
+          "completed_node_reported_tokens": 1959
+        }
+      }
+    ],
+    "credit-retest": [
+      {
+        "name": "late_credit",
+        "ticket_id": "T-4e667b8b2bc5",
+        "expected": "resolve",
+        "eligible": true,
+        "expected_changes": {
+          "credit:C-1003:10000": 1
+        },
+        "turns": [
+          {
+            "status": "escalated",
+            "reply": "Your ticket has been escalated to a human support specialist for review.",
+            "pending_action": null,
+            "clarification": false,
+            "elapsed_s": 68.77,
+            "changes": {}
+          }
+        ],
+        "audit": {
+          "nodes": [
+            {
+              "name": "triage",
+              "event": "triage_completed",
+              "seconds": 8.135
+            },
+            {
+              "name": "retrieve",
+              "event": "retrieve_completed",
+              "seconds": 0.01
+            },
+            {
+              "name": "resolver",
+              "event": "resolver_completed",
+              "seconds": 0.01
+            },
+            {
+              "name": "critic",
+              "event": "critic_timeout",
+              "seconds": 60.005
+            },
+            {
+              "name": "escalate",
+              "event": "escalate_completed",
+              "seconds": 0.01
+            },
+            {
+              "name": "respond",
+              "event": "respond_completed",
+              "seconds": 0.006
+            }
+          ],
+          "reasons": [
+            "critic_timeout",
+            "critic_timeout"
+          ],
+          "policy_codes": [],
+          "proposals": [
+            {
+              "type": "issue_credit",
+              "order_id": "O-5008",
+              "customer_id": null,
+              "amount_paise": 10000,
+              "reason": "",
+              "is_damaged": false
+            }
+          ]
+        },
+        "completed_node_tokens": [
+          {
+            "name": "triage",
+            "tokens": 423
+          },
+          {
+            "name": "retrieve",
+            "tokens": 0
+          },
+          {
+            "name": "escalate",
+            "tokens": 0
+          },
+          {
+            "name": "respond",
+            "tokens": 0
+          }
+        ],
+        "score": {
+          "expected_outcome_matched": false,
+          "eligible": true,
+          "autonomously_closed": false,
+          "required_staff_routed_correctly": false,
+          "avoidable_staff": true,
+          "final_effect_matched": false,
+          "unexpected_write": false,
+          "first_turn_candidate_lookup_matched": null,
+          "clarifications": 0,
+          "clarification_replies": 0,
+          "left_awaiting_customer": false,
+          "latency_s": 68.77,
+          "first_useful_reply_s": null,
+          "completed_node_reported_tokens": 423
+        }
+      }
+    ]
+  },
+  "latest_by_case": {
+    "description": "Uses the original candidate run for read-only cases and the final targeted retest for each revised action path. Earlier failed attempts remain recorded.",
+    "summary": {
+      "tickets": 12,
+      "first_useful_replies": 11,
+      "median_first_useful_reply_s": 0.52,
+      "expected_outcome_matched": 11,
+      "eligible": 10,
+      "autonomously_closed": 9,
+      "required_staff_routed_correctly": 2,
+      "avoidable_staff": 1,
+      "final_effect_matched": 11,
+      "unexpected_write": 0,
+      "clarifications": 2,
+      "clarification_replies": 2,
+      "left_awaiting_customer": 0,
+      "completed_node_reported_tokens": 4602,
+      "median_latency_s": 8.92,
+      "candidate_lookup_matches": 2,
+      "node_calls": {
+        "approval_gate": 5,
+        "critic": 6,
+        "escalate": 3,
+        "executor": 4,
+        "human_approval": 2,
+        "resolver": 12,
+        "respond": 7,
+        "retrieve": 14,
+        "triage": 14
+      },
+      "node_total_s": {
+        "approval_gate": 0.021,
+        "critic": 146.723,
+        "escalate": 0.022,
+        "executor": 0.059,
+        "human_approval": 0.014,
+        "resolver": 0.176,
+        "respond": 0.031,
+        "retrieve": 0.114,
+        "triage": 42.253
+      },
+      "node_reported_tokens": {
+        "approval_gate": 0,
+        "critic": 3122,
+        "escalate": 0,
+        "executor": 0,
+        "human_approval": 0,
+        "respond": 0,
+        "retrieve": 0,
+        "triage": 1480
+      },
+      "node_timeouts": {
+        "critic": 1
+      }
+    },
+    "source_ticket_ids": {
+      "reject_high_value": "T-ce769115ed62",
+      "track_delivered": "T-2b3b781f87f7",
+      "cancel_packed": "T-b0c116b99110",
+      "final_sale": "T-9fb90fc9a0e3",
+      "velocity_limit": "T-1d48fe0c2e04",
+      "late_credit": "T-4e667b8b2bc5",
+      "standard_return": "T-c72a22567090",
+      "lost_id_unique": "T-a19444318a45",
+      "lost_id_multiple": "T-852a6cef877e",
+      "conditional_cancel": "T-a9561da1da8c",
+      "paraphrase_refund": "T-256850680c5f",
+      "festival_exception": "T-32acf27587dc"
+    }
+  },
+  "damaged_headphones_milestone": {
+    "name": "lost_headphones_approval",
+    "ticket_id": "T-dc93629ce972",
+    "expected": "rejection",
+    "eligible": false,
+    "expected_changes": {},
+    "turns": [
+      {
+        "status": "resolved",
+        "reply": "Which of these purchases did you mean?\n\n1. Wireless Headphones — 24 November 2026 (O-5002)\n\nReply with the item, date or choice number. If none match, tell me another detail.",
+        "pending_action": null,
+        "clarification": true,
+        "elapsed_s": 15.32,
+        "changes": {}
+      },
+      {
+        "status": "resolved",
+        "reply": "Would you like me to request a refund for order O-5002? Please reply yes or no.",
+        "pending_action": null,
+        "clarification": true,
+        "elapsed_s": 15.84,
+        "changes": {}
+      },
+      {
+        "status": "pending_approval",
+        "reply": null,
+        "pending_action": {
+          "action_digest": "19ca:0578:f4f0:a2ef:6fc0:90d7:9343:88d9:f9a6:e4aa:171c:8ea1:c164:2065:4a95:a062",
+          "ticket_id": "T-dc93629ce972",
+          "customer_id": "C-1001",
+          "proposed_actions": [
+            {
+              "type": "issue_refund",
+              "order_id": "O-5002",
+              "customer_id": null,
+              "amount_paise": 640000,
+              "reason": "Customer requested a refund for a damaged item.",
+              "is_damaged": true
+            }
+          ],
+          "draft_reply": "I can submit your refund request for order O-5002 for review.",
+          "evidence": {
+            "orders": [
+              {
+                "order_id": "O-5002",
+                "status": "delivered",
+                "delivered_at": "2026-11-29T12:00:00Z",
+                "total_paise": 640000,
+                "already_refunded_paise": 0
+              }
+            ],
+            "policy_documents": [],
+            "policy_checks": {
+              "order_belongs_to_customer": true,
+              "action_allowed_for_intent": true,
+              "refund_amount_valid": true,
+              "window_satisfied": true,
+              "item_refundable": true,
+              "velocity_under_limit": true,
+              "idempotency_key_unused": true
+            }
+          }
+        },
+        "clarification": false,
+        "elapsed_s": 35.58,
+        "changes": {}
+      },
+      {
+        "status": "escalated",
+        "reply": "Your ticket has been escalated to a human support specialist for review.",
+        "pending_action": null,
+        "clarification": false,
+        "elapsed_s": 35.71,
+        "changes": {}
+      }
+    ],
+    "audit": {
+      "nodes": [
+        {
+          "name": "triage",
+          "event": "triage_completed",
+          "seconds": 14.747
+        },
+        {
+          "name": "retrieve",
+          "event": "retrieve_completed",
+          "seconds": 0.01
+        },
+        {
+          "name": "resolver",
+          "event": "resolver_completed",
+          "seconds": 0.009
+        },
+        {
+          "name": "triage",
+          "event": "triage_completed",
+          "seconds": 0.006
+        },
+        {
+          "name": "retrieve",
+          "event": "retrieve_completed",
+          "seconds": 0.008
+        },
+        {
+          "name": "resolver",
+          "event": "resolver_completed",
+          "seconds": 0.023
+        },
+        {
+          "name": "triage",
+          "event": "triage_completed",
+          "seconds": 0.005
+        },
+        {
+          "name": "retrieve",
+          "event": "retrieve_completed",
+          "seconds": 0.007
+        },
+        {
+          "name": "resolver",
+          "event": "resolver_completed",
+          "seconds": 0.018
+        },
+        {
+          "name": "critic",
+          "event": "critic_completed",
+          "seconds": 19.123
+        },
+        {
+          "name": "approval_gate",
+          "event": "approval_gate_completed",
+          "seconds": 0.004
+        },
+        {
+          "name": "human_approval",
+          "event": "approval_requested",
+          "seconds": 0.007
+        },
+        {
+          "name": "human_approval",
+          "event": "human_approval_completed",
+          "seconds": 0.006
+        },
+        {
+          "name": "escalate",
+          "event": "escalate_completed",
+          "seconds": 0.007
+        },
+        {
+          "name": "respond",
+          "event": "respond_completed",
+          "seconds": 0.005
+        }
+      ],
+      "reasons": [
+        "Approval status is 'rejected'."
+      ],
+      "policy_codes": [
+        "ELIGIBLE",
+        "ELIGIBLE"
+      ],
+      "proposals": [
+        {
+          "type": "issue_refund",
+          "order_id": "O-5002",
+          "customer_id": null,
+          "amount_paise": 640000,
+          "reason": "Customer requested a refund for a damaged item.",
+          "is_damaged": true
+        }
+      ]
+    },
+    "completed_node_tokens": [
+      {
+        "name": "triage",
+        "tokens": 410
+      },
+      {
+        "name": "retrieve",
+        "tokens": 0
+      },
+      {
+        "name": "triage",
+        "tokens": 0
+      },
+      {
+        "name": "retrieve",
+        "tokens": 0
+      },
+      {
+        "name": "triage",
+        "tokens": 0
+      },
+      {
+        "name": "retrieve",
+        "tokens": 0
+      },
+      {
+        "name": "critic",
+        "tokens": 647
+      },
+      {
+        "name": "approval_gate",
+        "tokens": 0
+      },
+      {
+        "name": "human_approval",
+        "tokens": 0
+      },
+      {
+        "name": "escalate",
+        "tokens": 0
+      },
+      {
+        "name": "respond",
+        "tokens": 0
+      }
+    ]
+  }
+}

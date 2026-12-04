@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 
 from supportmesh.api.deps import SlidingWindowRateLimiter
 from supportmesh.api.routes import router
+from supportmesh.api.workspaces import router as workspace_router
 from supportmesh.config import Settings, get_settings
 from supportmesh.graph import open_postgres_pool_checkpointer
 from supportmesh.observability import get_logger, setup_logging
@@ -68,6 +69,7 @@ def create_app(
         lifespan=lifespan,
     )
     application.include_router(router, prefix="/v1")
+    application.include_router(workspace_router, prefix="/v1")
     return application
 
 

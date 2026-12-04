@@ -41,8 +41,7 @@ services:
       context: .
       dockerfile: docker/Dockerfile
     ports:
-      - "8501:8501"
-    env_file: .env
+      - "127.0.0.1:8501:8501"
     environment:
       CONSOLE_API_URL: http://api:8000
     depends_on:
@@ -50,6 +49,21 @@ services:
         condition: service_healthy
     command: >
       streamlit run console/app.py --server.port 8501 --server.address 0.0.0.0
+
+  staff:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+    ports:
+      - "127.0.0.1:8502:8502"
+    environment:
+      CONSOLE_API_URL: http://api:8000
+      GRAPH_NODE_TIMEOUT_SECONDS: ${GRAPH_NODE_TIMEOUT_SECONDS:-60}
+    depends_on:
+      api:
+        condition: service_healthy
+    command: >
+      streamlit run console/staff.py --server.port 8502 --server.address 0.0.0.0
 
 volumes:
   pgdata:

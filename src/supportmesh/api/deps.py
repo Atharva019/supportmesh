@@ -11,7 +11,7 @@ from typing import Annotated, Any
 from fastapi import Depends, HTTPException, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from supportmesh.api.auth import verify_api_key, verify_approver_token
+from supportmesh.api.auth import verify_api_key, verify_approver_token, verify_customer_key
 from supportmesh.config import Settings, get_settings
 from supportmesh.db.session import async_session
 
@@ -71,6 +71,11 @@ async def enforce_rate_limit(
     key_id: Annotated[str, Depends(verify_api_key)],
 ) -> str:
     """Enforce per-API-key sliding-window rate limit after authenticating the key."""
+    await limit_requests(request, key_id)
+    return key_id
+
+
+async def limit_requests(request: Request, key_id: str) -> None:
     settings = get_app_settings(request)
     limiter: SlidingWindowRateLimiter | None = getattr(request.app.state, "rate_limiter", None)
     if limiter is None:
@@ -83,9 +88,23 @@ async def enforce_rate_limit(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
             detail="Rate limit exceeded",
         )
-    return key_id
 
 
+async def rate_limited_customer(
+    request: Request, customer_id: Annotated[str, Depends(verify_customer_key)]
+) -> str:
+    await limit_requests(request, f"customer:{customer_id}")
+    return customer_id
+
+
+async def rate_limited_staff(
+    request: Request, approver: Annotated[str, Depends(verify_approver_token)]
+) -> None:
+    await limit_requests(request, f"staff:{approver}")
+
+
+CustomerDep = Annotated[str, Depends(rate_limited_customer)]
+StaffDep = Annotated[None, Depends(rate_limited_staff)]
 RateLimitedKey = Annotated[str, Depends(enforce_rate_limit)]
 ApproverDep = Annotated[str, Depends(verify_approver_token)]
 AppSettings = Annotated[Settings, Depends(get_app_settings)]

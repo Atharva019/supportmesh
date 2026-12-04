@@ -7,45 +7,23 @@ import json
 import re
 import time
 from collections.abc import Callable, Coroutine
-from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from langchain_core.language_models.chat_models import BaseChatModel
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, SystemMessage
 from pydantic import ValidationError
-from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import selectinload
 
-from supportmesh.db.models import Credit, Order, Refund
+from supportmesh.agents.action_checks import _run_deterministic_checks, action_digest
 from supportmesh.llm import FakeToolCallingChatModel
 from supportmesh.observability import get_logger, log_node_trace
-from supportmesh.policy import (
-    GOODWILL_CREDIT_PAISE,
-    OrderSnapshot,
-    check_cancel_eligibility,
-    check_refund_eligibility,
-    check_shipping_delay_credit,
-    shipping_delay_credit_key,
-)
 from supportmesh.prompts import load_prompt
-from supportmesh.state import CriticLLMOutput, CriticVerdict, Intent, ProposedAction, TicketState
+from supportmesh.state import CriticLLMOutput, CriticVerdict, Resolution, TicketState
 
 logger = get_logger(__name__)
 
 _ORDER_ID_RE = re.compile(r"\bO-\d+\b")
 _RUPEE_RE = re.compile(r"₹\s*([\d,]+)")
-
-_ALLOWED_ACTIONS_BY_INTENT: dict[Intent, frozenset[str]] = {
-    Intent.REFUND_REQUEST: frozenset({"issue_refund"}),
-    Intent.DAMAGED_ITEM: frozenset({"issue_refund"}),
-    Intent.CANCEL_ORDER: frozenset({"cancel_order"}),
-    Intent.SHIPPING_DELAY: frozenset({"issue_credit"}),
-    Intent.ORDER_STATUS: frozenset(),
-    Intent.POLICY_QUESTION: frozenset(),
-    Intent.ACCOUNT_ISSUE: frozenset(),
-    Intent.OTHER: frozenset(),
-}
 
 
 def default_critic_fake_responder(
@@ -108,138 +86,59 @@ def default_critic_fake_responder(
     )
 
 
-async def _run_deterministic_checks(
-    session: AsyncSession,
-    *,
-    ticket_id: str,
-    customer_id: str,
-    intent: Intent | None,
-    actions: list[ProposedAction],
-) -> CriticVerdict:
-    """Run all 7 deterministic policy checks before any LLM critic call."""
-    checks: dict[str, bool] = {
-        "order_belongs_to_customer": True,
-        "action_allowed_for_intent": True,
-        "refund_amount_valid": True,
-        "window_satisfied": True,
-        "item_refundable": True,
-        "velocity_under_limit": True,
-        "idempotency_key_unused": True,
+def _critic_input(
+    state: TicketState, resolution: Resolution, policy_checks: dict[str, bool]
+) -> str:
+    """Keep verified facts and cited policies, omitting unrelated history and duplicates."""
+    relevant_orders = set(_ORDER_ID_RE.findall(resolution.draft_reply))
+    relevant_orders.update(a.order_id for a in resolution.proposed_actions if a.order_id)
+    evidence: list[dict[str, Any]] = []
+    for result in state.get("tool_results", []):
+        if not result.ok:
+            continue
+        output = result.output.copy()
+        if relevant_orders and "orders" in output:
+            for field in ("orders", "refunds"):
+                output[field] = [
+                    row for row in output.get(field, []) if row.get("order_id") in relevant_orders
+                ]
+            output.pop("tickets", None)
+        order = output.get("order")
+        if (
+            isinstance(order, dict)
+            and resolution.proposed_actions
+            and all(
+                a.type in {"issue_credit", "cancel_order"} for a in resolution.proposed_actions
+            )
+        ):
+            # These actions use shipment status and dates.
+            output["order"] = {
+                key: order[key]
+                for key in ("order_id", "customer_id", "status", "estimated_delivery_at")
+                if key in order
+            }
+        entry = {"tool": result.tool_name, "result": output}
+        if result.args.get("order_id") and output.get("found") and order is None:
+            entry["order_id"] = result.args["order_id"]
+        if entry not in evidence:
+            evidence.append(entry)
+    retrieved = state.get("retrieved", [])
+    payload = {
+        "draft_reply": resolution.draft_reply,
+        "policy_checks": policy_checks if resolution.proposed_actions else {},
+        "proposed_actions": [
+            a.model_dump(exclude_defaults=True) for a in resolution.proposed_actions
+        ],
+        "cited_doc_ids": resolution.cited_doc_ids,
+        "retrieved_doc_ids": list(dict.fromkeys(c.doc_id for c in retrieved)),
+        "retrieved_docs": [
+            {"doc_id": c.doc_id, "text": c.chunk_text}
+            for c in retrieved
+            if c.doc_id in resolution.cited_doc_ids
+        ],
+        "tool_results": evidence,
     }
-    reasons: list[str] = []
-
-    if not actions:
-        return CriticVerdict(passed=True, reasons=[], checks=checks)
-
-    allowed_for_intent = _ALLOWED_ACTIONS_BY_INTENT.get(intent or Intent.OTHER, frozenset())
-    now = datetime.now(UTC)
-    cutoff_30d = now - timedelta(days=30)
-
-    recent_refunds = int(
-        (
-            await session.execute(
-                select(func.count(Refund.id))
-                .join(Order, Refund.order_id == Order.id)
-                .where(Order.customer_id == customer_id, Refund.created_at >= cutoff_30d)
-            )
-        ).scalar_one()
-    )
-
-    for idx, action in enumerate(actions):
-        if action.type not in allowed_for_intent:
-            checks["action_allowed_for_intent"] = False
-            reasons.append(f"Action '{action.type}' is not allowed for intent '{intent}'.")
-
-        idem_key = f"{ticket_id}:{idx}:{action.type}"
-        if action.type == "issue_refund":
-            existing_r = (
-                await session.execute(select(Refund.id).where(Refund.idempotency_key == idem_key))
-            ).scalar_one_or_none()
-            if existing_r is not None:
-                checks["idempotency_key_unused"] = False
-                reasons.append(f"Idempotency key '{idem_key}' already used for a refund.")
-        elif action.type == "issue_credit":
-            if action.amount_paise != GOODWILL_CREDIT_PAISE:
-                reasons.append("A shipping-delay credit must use the policy amount.")
-            if action.customer_id not in {None, customer_id}:
-                checks["order_belongs_to_customer"] = False
-                reasons.append("A shipping-delay credit must belong to the ticket customer.")
-            if action.order_id:
-                idem_key = shipping_delay_credit_key(action.order_id)
-            existing_c = (
-                await session.execute(select(Credit.id).where(Credit.idempotency_key == idem_key))
-            ).scalar_one_or_none()
-            if existing_c is not None:
-                checks["idempotency_key_unused"] = False
-                reasons.append(f"Idempotency key '{idem_key}' already used for a credit.")
-
-        if action.order_id is not None:
-            order = (
-                await session.execute(
-                    select(Order)
-                    .options(selectinload(Order.items), selectinload(Order.refunds))
-                    .where(Order.id == action.order_id)
-                )
-            ).scalar_one_or_none()
-            if order is None or order.customer_id != customer_id:
-                checks["order_belongs_to_customer"] = False
-                reasons.append(
-                    f"Order '{action.order_id}' missing or not owned by customer {customer_id}."
-                )
-                continue
-
-            snapshot = OrderSnapshot(
-                order_id=order.id,
-                customer_id=order.customer_id,
-                status=order.status,
-                placed_at=order.placed_at,
-                delivered_at=order.delivered_at,
-                estimated_delivery_at=order.estimated_delivery_at,
-                total_paise=order.total_paise,
-                already_refunded_paise=sum(r.amount_paise for r in order.refunds),
-                item_tags=[list(item.tags) for item in order.items],
-            )
-
-            if action.type == "issue_refund":
-                decision = check_refund_eligibility(
-                    snapshot,
-                    customer_id=customer_id,
-                    amount_paise=action.amount_paise,
-                    is_damaged=action.is_damaged,
-                    recent_refund_count_30d=recent_refunds,
-                    now=now,
-                )
-                if not decision.allowed:
-                    reasons.append(decision.reason)
-                    if decision.code == "VELOCITY_LIMIT_EXCEEDED":
-                        checks["velocity_under_limit"] = False
-                    elif decision.code == "NON_REFUNDABLE_ITEM":
-                        checks["item_refundable"] = False
-                    elif decision.code in {
-                        "DAMAGED_WINDOW_EXPIRED",
-                        "RETURN_WINDOW_EXPIRED",
-                        "ORDER_NOT_DELIVERED",
-                    }:
-                        checks["window_satisfied"] = False
-                    elif decision.code in {"INVALID_AMOUNT", "AMOUNT_EXCEEDS_REFUNDABLE"}:
-                        checks["refund_amount_valid"] = False
-                    elif decision.code == "CUSTOMER_MISMATCH":
-                        checks["order_belongs_to_customer"] = False
-            elif action.type == "cancel_order":
-                decision = check_cancel_eligibility(snapshot, customer_id=customer_id)
-                if not decision.allowed:
-                    checks["window_satisfied"] = False
-                    reasons.append(decision.reason)
-            elif action.type == "issue_credit":
-                decision = check_shipping_delay_credit(snapshot, customer_id=customer_id, now=now)
-                if not decision.allowed:
-                    checks["window_satisfied"] = False
-                    reasons.append(decision.reason)
-        elif action.type in {"issue_refund", "cancel_order", "issue_credit"}:
-            checks["order_belongs_to_customer"] = False
-            reasons.append(f"Action '{action.type}' requires an order_id.")
-
-    return CriticVerdict(passed=len(reasons) == 0, reasons=reasons, checks=checks)
+    return json.dumps(payload, separators=(",", ":"), ensure_ascii=False)
 
 
 def _extract_tokens(raw_msg: Any) -> int:
@@ -263,7 +162,7 @@ def make_critic_node(
             model_name=llm.model_name,
         )
 
-    system_prompt = load_prompt("critic_v3.txt")
+    system_prompt = load_prompt("critic_v4.txt")
     structured_llm = effective_llm.with_structured_output(CriticLLMOutput, include_raw=True)
 
     async def critic_node(state: TicketState) -> dict[str, Any]:
@@ -295,24 +194,7 @@ def make_critic_node(
 
         # LLM checks run ONLY if deterministic checks pass
         if det_verdict.passed:
-            llm_input = json.dumps(
-                {
-                    "draft_reply": resolution.draft_reply,
-                    "cited_doc_ids": resolution.cited_doc_ids,
-                    "proposed_actions": [a.model_dump() for a in resolution.proposed_actions],
-                    "retrieved_doc_ids": [c.doc_id for c in state.get("retrieved", [])],
-                    "retrieved_docs": [
-                        {"doc_id": c.doc_id, "text": c.chunk_text}
-                        for c in state.get("retrieved", [])
-                        if c.doc_id in resolution.cited_doc_ids
-                    ],
-                    "tool_results": [
-                        {"tool": tr.tool_name, "result": tr.output}
-                        for tr in state.get("tool_results", [])
-                        if tr.ok
-                    ],
-                }
-            )
+            llm_input = _critic_input(state, resolution, det_verdict.checks)
             messages: list[BaseMessage] = [
                 SystemMessage(content=system_prompt),
                 HumanMessage(content=llm_input),
@@ -382,6 +264,7 @@ def make_critic_node(
         )
         return {
             "critic": final_verdict,
+            "critic_action_digest": action_digest(state) if final_verdict.passed else None,
             "revision_count": new_revision,
             "total_tokens": state.get("total_tokens", 0) + tokens,
         }

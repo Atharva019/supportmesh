@@ -22,8 +22,6 @@ class Settings(BaseSettings):
 
     # --- Core ---
     app_env: str = "local"
-    console_api_url: str = "http://localhost:8000"
-    console_access_key: SecretStr = SecretStr("")
     database_url: SecretStr = SecretStr(
         "postgresql+psycopg://supportmesh:supportmesh@localhost:5433/supportmesh"
     )
@@ -43,6 +41,7 @@ class Settings(BaseSettings):
 
     # --- Auth ---
     api_keys: str = ""  # comma-separated
+    customer_access_keys: dict[str, SecretStr] = {}
     approver_token: SecretStr = SecretStr("")
 
     # --- Observability ---
@@ -70,6 +69,15 @@ class Settings(BaseSettings):
     def effective_triage_model(self) -> str:
         """Return the triage model, falling back to the main model."""
         return self.triage_model or self.llm_model
+
+
+class ConsoleSettings(BaseSettings):
+    """UI connection and display settings. Credentials are supplied at sign-in."""
+
+    model_config = Settings.model_config
+    console_api_url: str = "http://localhost:8000"
+    max_message_chars: int = 2_000
+    graph_node_timeout_seconds: float = 60.0
 
 
 def get_settings() -> Settings:

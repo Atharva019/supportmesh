@@ -148,6 +148,19 @@ class Credit(Base):
     customer: Mapped[Customer] = relationship(back_populates="credits")
 
 
+class ActionReceipt(Base):
+    """The proposal and results settled by an executor transaction for this ticket."""
+
+    __tablename__ = "action_receipts"
+
+    ticket_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    customer_id: Mapped[str] = mapped_column(
+        String(64), ForeignKey("customers.id", ondelete="CASCADE"), nullable=False
+    )
+    action_digest: Mapped[str] = mapped_column(String(64), nullable=False)
+    executed: Mapped[list[dict[str, object]]] = mapped_column(JSON, nullable=False)
+
+
 class Ticket(Base):
     """Customer support ticket."""
 

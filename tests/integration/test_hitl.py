@@ -18,7 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 from supportmesh.agents.resolver import default_resolver_fake_responder
 from supportmesh.api.main import create_app
 from supportmesh.config import Settings, get_settings
-from supportmesh.db.models import Credit, Order, Refund
+from supportmesh.db.models import Credit, Order, Refund, Ticket
 from supportmesh.graph import build_support_graph, open_postgres_checkpointer
 from supportmesh.llm import FakeToolCallingChatModel
 from supportmesh.seed import seed_database
@@ -250,8 +250,8 @@ async def test_damaged_ticket_handles_missing_order_id_without_repeating_itself(
         conversation = (await client.get(f"{path}/conversation")).json()
 
         for message, expected in (
-            ("I lost my order ID", "order confirmation email"),
-            ("order ID: C-0001", "Customer IDs start with C-"),
+            ("I lost my order ID", "Wireless Headphones"),
+            ("order ID: C-0001", "different item name"),
         ):
             response = await client.post(
                 f"{path}/conversation",
@@ -383,21 +383,41 @@ async def test_hitl_double_approve_does_not_create_second_refund(clean_seeded_db
         assert r_create.status_code == 202
         ticket_id = r_create.json()["ticket_id"]
 
-        r_app1 = await client.post(
-            f"/v1/tickets/{ticket_id}/approval",
-            json={"decision": "approve"},
-            headers=approver_headers,
-        )
-        assert r_app1.status_code == 200
-        assert r_app1.json()["status"] == "resolved"
+        review_path = f"/v1/staff/tickets/{ticket_id}"
+        review = (await client.get(review_path, headers=approver_headers)).json()
+        approval = review["approval_request"]
+        assert review["status"] == "pending_approval"
+        assert approval["payload"]["pending_action"]
 
-        # Second HTTP approve rejected with 409 Conflict
-        r_app2 = await client.post(
-            f"/v1/tickets/{ticket_id}/approval",
-            json={"decision": "approve"},
+        approval_path = f"/v1/tickets/{ticket_id}/approval"
+        stale = await client.post(
+            approval_path,
+            json={"decision": "approve", "request_id": "old-request"},
             headers=approver_headers,
         )
-        assert r_app2.status_code == 409
+        assert stale.status_code == 409
+        approvals = await asyncio.gather(
+            *[
+                client.post(
+                    approval_path,
+                    json={"decision": "approve", "request_id": approval["id"], "note": "Verified"},
+                    headers=approver_headers,
+                )
+                for _ in range(2)
+            ]
+        )
+        assert sorted(response.status_code for response in approvals) == [200, 409]
+        review = (await client.get(review_path, headers=approver_headers)).json()
+        assert review["status"] == "resolved"
+        decisions = [
+            record for record in review["records"] if record["event"] == "approval_decision"
+        ]
+        assert len(decisions) == 1
+        assert decisions[0]["payload"] == {"decision": "approved", "note": "Verified"}
+        receipt = next(
+            record for record in review["records"] if record["event"] == "executor_completed"
+        )
+        assert receipt["payload"]["executed"][0]["success"]
 
     # Even if graph.ainvoke(Command(resume="approved")) is replayed directly against Postgres,
     # idempotency_key prevents a second refund row.
@@ -441,9 +461,17 @@ async def test_hitl_reject_escalates_and_writes_no_refund(clean_seeded_db: None)
         )
         ticket_id = r_create.json()["ticket_id"]
 
+        review_path = f"/v1/staff/tickets/{ticket_id}"
+        request_id = (await client.get(review_path, headers=approver_headers)).json()[
+            "approval_request"
+        ]["id"]
         r_rej = await client.post(
             f"/v1/tickets/{ticket_id}/approval",
-            json={"decision": "reject", "note": "Need manual inspection"},
+            json={
+                "decision": "reject",
+                "note": "Need manual inspection",
+                "request_id": request_id,
+            },
             headers=approver_headers,
         )
         assert r_rej.status_code == 200
@@ -456,6 +484,12 @@ async def test_hitl_reject_escalates_and_writes_no_refund(clean_seeded_db: None)
         assert "approval_decision" in event_names
         assert "escalate_completed" in event_names
         assert "executor_completed" not in event_names
+        review = (await client.get(review_path, headers=approver_headers)).json()
+        assert review["approval_request"] is None
+        assert any(
+            record["event"] == "approval_decision" and record["payload"]["decision"] == "rejected"
+            for record in review["records"]
+        )
 
     engine = create_async_engine(settings.database_url.get_secret_value())
     async with AsyncSession(engine) as session:
@@ -622,6 +656,18 @@ async def test_routine_order_workflows_use_verified_records(
             )
             assert critic["passed"] and all(critic["language_checks"].values())
             assert any(event["event"] == "executor_completed" for event in events)
+            staff = {"X-Approver-Token": "test-approver-token-1"}
+            history = await client.get(
+                f"/v1/staff/tickets/{response.json()['ticket_id']}", headers=staff
+            )
+            records = history.json()["records"]
+            assert not any(record["event"] == "approval_decision" for record in records)
+            assert any(
+                record["event"] == "executor_completed"
+                and record["payload"]["executed"][0]["success"]
+                for record in records
+            )
+
         else:
             assert not any(event["event"] == "executor_completed" for event in events)
         if reply_text == "₹100.00":
@@ -672,3 +718,259 @@ async def test_policy_reply_survives_conversation_redaction(clean_seeded_db: Non
         assert result.status_code == 202
         conversation = await client.get(f"/v1/tickets/{result.json()['ticket_id']}/conversation")
         assert conversation.json()["messages"][-1]["text"] == reply
+
+
+@pytest.mark.asyncio
+async def test_support_workspaces_handoff(clean_seeded_db: None) -> None:
+    settings = _make_settings().model_copy(
+        update={
+            "customer_access_keys": {
+                "C-1001": SecretStr("sandbox-one"),
+                "C-1002": SecretStr("sandbox-two"),
+            }
+        }
+    )
+    customer = {"X-Customer-Key": "sandbox-one"}
+    other_customer = {"X-Customer-Key": "sandbox-two"}
+    staff = {"X-Approver-Token": "test-approver-token-1"}
+    engine = create_async_engine(settings.database_url.get_secret_value())
+    async with AsyncSession(engine) as db:
+        db.add(
+            Ticket(
+                id="T-old",
+                customer_id="C-1001",
+                message="My previous ticket.",
+                status="failed",
+                outcome="escalated",
+                final_reply="This needs human review.",
+            )
+        )
+        await db.commit()
+    await engine.dispose()
+    app = create_app(settings=settings)
+    async with (
+        app.router.lifespan_context(app),
+        AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client,
+    ):
+        customers = "/v1/customer/tickets"
+        workspace = "/v1/staff/tickets"
+        assert (await client.get(workspace, headers=customer)).status_code == 401
+        assert (await client.get(customers, headers=staff)).status_code == 401
+        created = await client.post(
+            customers,
+            headers=customer,
+            json={"message": "My ShopNest account was taken over."},
+        )
+        assert created.status_code == 202
+        ticket_id = created.json()["ticket_id"]
+        ticket_path = f"{customers}/{ticket_id}"
+        staff_path = f"{workspace}/{ticket_id}"
+        assert (await client.get(ticket_path, headers=other_customer)).status_code == 404
+        assert (await client.get(customers, headers=other_customer)).json()["tickets"] == []
+        assert (
+            await client.post(
+                f"{ticket_path}/conversation",
+                headers=other_customer,
+                json={"message": "Other person's ticket", "reply_to": ticket_id},
+            )
+        ).status_code == 404
+        assert (
+            await client.post(
+                f"/v1/tickets/{ticket_id}/approval",
+                headers=customer,
+                json={"decision": "approve"},
+            )
+        ).status_code in (401, 403)
+        queue = (await client.get(workspace, headers=staff)).json()["tickets"]
+        assert ticket_id in [ticket["ticket_id"] for ticket in queue]
+
+        assert "T-old" in [ticket["ticket_id"] for ticket in queue]
+        old = (await client.get(f"{workspace}/T-old", headers=staff)).json()
+        assert old["conversation"]["messages"][-1]["text"] == "This needs human review."
+        assert old["escalation_reason"] is None
+        reply = await client.post(
+            f"{workspace}/T-old/conversation",
+            headers=staff,
+            json={
+                "message": "We reviewed the old ticket.",
+                "reply_to": old["conversation"]["reply_to"],
+            },
+        )
+        assert reply.status_code == 202
+        old_customer = (await client.get(f"{customers}/T-old", headers=customer)).json()
+        assert [msg["role"] for msg in old_customer["conversation"]["messages"]] == [
+            "customer",
+            "assistant",
+            "staff",
+        ]
+
+        handoff = (await client.get(ticket_path, headers=customer)).json()
+        assert handoff["status"] == "escalated"
+        assert "pending_action" not in handoff
+        assert "records" not in handoff
+        customer_reply = {
+            "message": "I can still access my recovery email.",
+            "reply_to": handoff["conversation"]["reply_to"],
+        }
+        sent = await client.post(
+            f"{ticket_path}/conversation", headers=customer, json=customer_reply
+        )
+        duplicate = await client.post(
+            f"{ticket_path}/conversation", headers=customer, json=customer_reply
+        )
+        assert (sent.status_code, duplicate.status_code) == (202, 409)
+        reviewed = (await client.get(staff_path, headers=staff)).json()
+        assert reviewed["escalation_reason"]
+        assert reviewed["conversation"]["messages"][-1]["text"] == customer_reply["message"]
+
+        resolution = {
+            "message": "Your account access was restored.",
+            "reply_to": reviewed["conversation"]["reply_to"],
+            "resolve": True,
+        }
+        results = await asyncio.gather(
+            *[
+                client.post(f"{staff_path}/conversation", headers=staff, json=resolution)
+                for _ in range(2)
+            ]
+        )
+        assert sorted(response.status_code for response in results) == [202, 409]
+        resolved = (await client.get(ticket_path, headers=customer)).json()
+        assert resolved["status"] == "resolved"
+        assert resolved["conversation"]["reply_to"] is None
+        assert resolved["conversation"]["messages"][-1] == {
+            "role": "staff",
+            "text": resolution["message"],
+        }
+        history = (await client.get(f"{workspace}?view=resolved", headers=staff)).json()
+        assert ticket_id in [ticket["ticket_id"] for ticket in history["tickets"]]
+
+
+@pytest.mark.asyncio
+async def test_lost_headphones_order_reaches_approval_and_rechecks_current_state(
+    clean_seeded_db: None,
+) -> None:
+    settings = _make_settings()
+    app = create_app(settings=settings)
+    engine = create_async_engine(settings.database_url.get_secret_value())
+    try:
+        async with (
+            app.router.lifespan_context(app),
+            AsyncClient(
+                transport=ASGITransport(app=app),
+                base_url="http://test",
+                headers={"X-API-Key": settings.api_key_set.pop()},
+            ) as client,
+        ):
+            started = await client.post(
+                "/v1/tickets",
+                json={
+                    "customer_id": "C-1001",
+                    "message": "My Wireless Headphones arrived damaged. I lost my order ID.",
+                },
+            )
+            assert started.status_code == 202
+            ticket = f"/v1/tickets/{started.json()['ticket_id']}"
+            conversation = (await client.get(f"{ticket}/conversation")).json()
+            options = conversation["messages"][-1]["text"]
+            assert "Wireless Headphones" in options and "O-5002" in options
+            assert "O-5003" not in options and "O-5001" not in options
+            selected = await client.post(
+                f"{ticket}/conversation",
+                json={
+                    "message": "The headphones",
+                    "reply_to": conversation["reply_to"],
+                },
+            )
+            assert selected.status_code == 202
+            conversation = (await client.get(f"{ticket}/conversation")).json()
+            assert "Would you like me to request a refund" in conversation["messages"][-1]["text"]
+            assert (await client.get(ticket)).json()["status"] != "pending_approval"
+            confirmed = await client.post(
+                f"{ticket}/conversation",
+                json={
+                    "message": "Yes",
+                    "reply_to": conversation["reply_to"],
+                },
+            )
+            assert confirmed.status_code == 202
+            pending = (await client.get(ticket)).json()
+            assert pending["status"] == "pending_approval"
+            assert pending["pending_action"]["proposed_actions"][0]["amount_paise"] == 640_000
+
+            async with AsyncSession(engine) as session:
+                assert not await session.scalar(
+                    select(func.count(Refund.id)).where(Refund.order_id == "O-5002")
+                )
+                order = await session.get(Order, "O-5002")
+                assert order is not None
+                order.status = "cancelled"
+                order.delivered_at = None
+                await session.commit()
+
+            decision = await client.post(
+                f"{ticket}/approval",
+                json={"decision": "approve"},
+                headers={"X-Approver-Token": settings.approver_token.get_secret_value()},
+            )
+            assert decision.status_code == 200
+            assert decision.json()["status"] == "escalated"
+            async with AsyncSession(engine) as session:
+                assert not await session.scalar(
+                    select(func.count(Refund.id)).where(Refund.order_id == "O-5002")
+                )
+    finally:
+        await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_two_approved_tickets_cannot_refund_same_remaining_balance(
+    clean_seeded_db: None,
+) -> None:
+    settings = _make_settings()
+    app = create_app(settings=settings, llm_overrides=_make_hitl_llm_overrides())
+    async with (
+        app.router.lifespan_context(app),
+        AsyncClient(
+            transport=ASGITransport(app=app),
+            base_url="http://test",
+            headers={"X-API-Key": settings.api_key_set.pop()},
+        ) as client,
+    ):
+        paths = []
+        for _ in range(2):
+            response = await client.post(
+                "/v1/tickets",
+                json={
+                    "customer_id": "C-1001",
+                    "message": "Refund my order O-5002 please.",
+                },
+            )
+            assert response.status_code == 202
+            path = f"/v1/tickets/{response.json()['ticket_id']}"
+            assert (await client.get(path)).json()["status"] == "pending_approval"
+            paths.append(path)
+        decisions = await asyncio.gather(
+            *(
+                client.post(
+                    f"{path}/approval",
+                    json={"decision": "approve"},
+                    headers={"X-Approver-Token": settings.approver_token.get_secret_value()},
+                )
+                for path in paths
+            )
+        )
+        assert all(response.status_code == 200 for response in decisions)
+        assert sorted(response.json()["status"] for response in decisions) == [
+            "escalated",
+            "resolved",
+        ]
+    engine = create_async_engine(settings.database_url.get_secret_value())
+    try:
+        async with AsyncSession(engine) as session:
+            amounts = await session.scalars(
+                select(Refund.amount_paise).where(Refund.order_id == "O-5002")
+            )
+            assert list(amounts) == [640_000]
+    finally:
+        await engine.dispose()

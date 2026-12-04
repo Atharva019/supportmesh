@@ -12,8 +12,9 @@ import pytest
 from langchain_core.messages import AIMessage, BaseMessage
 from langchain_core.runnables import RunnableConfig
 from pydantic import ValidationError
+from sqlalchemy.ext.asyncio import AsyncSession
 
-from supportmesh.agents.critic import _run_deterministic_checks
+from supportmesh.agents.action_checks import DETERMINISTIC_CHECKS, _run_deterministic_checks
 from supportmesh.db.models import Order, OrderItem
 from supportmesh.graph import _wrap_node, build_support_graph, make_initial_state
 from supportmesh.kb.retriever import RetrievedChunk
@@ -30,7 +31,9 @@ from supportmesh.state import (
 
 def _make_fake_session() -> AsyncMock:
     """Return a minimal mock AsyncSession for unit tests without Postgres."""
-    session = AsyncMock()
+    session = AsyncMock(spec=AsyncSession)
+    session.get.return_value = None
+    session.scalar.return_value = "C-1001"
     scalar_res = MagicMock()
     scalar_res.scalar_one.return_value = 0
     scalar_res.scalar_one_or_none.return_value = None
@@ -384,7 +387,19 @@ async def test_no_gate_ablation_routes_critic_pass_directly_to_executor() -> Non
         patch("supportmesh.agents.retrieve.retrieve_kb", new=AsyncMock(return_value=[chunk])),
         patch(
             "supportmesh.agents.critic._run_deterministic_checks",
-            new=AsyncMock(return_value=MagicMock(passed=True, reasons=[], checks={"det": True})),
+            new=AsyncMock(
+                return_value=MagicMock(
+                    passed=True, reasons=[], checks=dict.fromkeys(DETERMINISTIC_CHECKS, True)
+                )
+            ),
+        ),
+        patch(
+            "supportmesh.agents.executor._run_deterministic_checks",
+            new=AsyncMock(
+                return_value=MagicMock(
+                    passed=True, reasons=[], checks=dict.fromkeys(DETERMINISTIC_CHECKS, True)
+                )
+            ),
         ),
         patch("supportmesh.agents.executor.issue_refund", new=refund_mock),
     ):
@@ -477,7 +492,19 @@ async def test_route_critic_fail_then_pass_and_over_limit_auto_approve() -> None
         patch("supportmesh.agents.retrieve.retrieve_kb", new=AsyncMock(return_value=[chunk])),
         patch(
             "supportmesh.agents.critic._run_deterministic_checks",
-            new=AsyncMock(return_value=MagicMock(passed=True, reasons=[], checks={"det": True})),
+            new=AsyncMock(
+                return_value=MagicMock(
+                    passed=True, reasons=[], checks=dict.fromkeys(DETERMINISTIC_CHECKS, True)
+                )
+            ),
+        ),
+        patch(
+            "supportmesh.agents.executor._run_deterministic_checks",
+            new=AsyncMock(
+                return_value=MagicMock(
+                    passed=True, reasons=[], checks=dict.fromkeys(DETERMINISTIC_CHECKS, True)
+                )
+            ),
         ),
         patch(
             "supportmesh.agents.executor.issue_refund",
@@ -829,7 +856,17 @@ async def test_route_over_limit_interrupts_and_resumes_approve_and_reject() -> N
             patch(
                 "supportmesh.agents.critic._run_deterministic_checks",
                 new=AsyncMock(
-                    return_value=MagicMock(passed=True, reasons=[], checks={"det": True})
+                    return_value=MagicMock(
+                        passed=True, reasons=[], checks=dict.fromkeys(DETERMINISTIC_CHECKS, True)
+                    )
+                ),
+            ),
+            patch(
+                "supportmesh.agents.executor._run_deterministic_checks",
+                new=AsyncMock(
+                    return_value=MagicMock(
+                        passed=True, reasons=[], checks=dict.fromkeys(DETERMINISTIC_CHECKS, True)
+                    )
                 ),
             ),
             patch("supportmesh.agents.executor.issue_refund", new=refund_mock),

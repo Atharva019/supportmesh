@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
+from uuid import UUID
 
 import pytest
 import pytest_asyncio
@@ -12,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
 from supportmesh.config import get_settings
 from supportmesh.db.models import Customer, Order, OrderItem, Refund, Shipment
+from supportmesh.redact import redact_text
 from supportmesh.tools.read_tools import (
     check_refund_eligibility,
     get_customer_history,
@@ -99,8 +102,14 @@ async def test_cross_customer_tool_access_returns_nothing(db_session: AsyncSessi
 
 
 @pytest.mark.asyncio
-async def test_issue_refund_idempotency_creates_one_row(db_session: AsyncSession) -> None:
+async def test_issue_refund_idempotency_creates_one_row(
+    db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """Calling issue_refund twice with the same idempotency_key creates exactly one row."""
+    monkeypatch.setattr(
+        "supportmesh.tools.write_tools.uuid",
+        SimpleNamespace(uuid4=lambda: UUID("12345678-9012-4000-8000-000000000000")),
+    )
     now = datetime(2026, 11, 20, 12, 0, tzinfo=UTC)
     db_session.add_all(
         [
@@ -139,6 +148,7 @@ async def test_issue_refund_idempotency_creates_one_row(db_session: AsyncSession
     assert r2.success is True
     assert r2.idempotent_replay is True
     assert r1.reference_id == r2.reference_id
+    assert redact_text(r1.message) == r1.message
 
     count = (
         await db_session.execute(select(func.count(Refund.id)).where(Refund.order_id == "TEST-O3"))
@@ -147,8 +157,14 @@ async def test_issue_refund_idempotency_creates_one_row(db_session: AsyncSession
 
 
 @pytest.mark.asyncio
-async def test_issue_credit_and_cancel_order_idempotency(db_session: AsyncSession) -> None:
+async def test_issue_credit_and_cancel_order_idempotency(
+    db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """issue_credit and cancel_order are idempotent on replay."""
+    monkeypatch.setattr(
+        "supportmesh.tools.write_tools.uuid",
+        SimpleNamespace(uuid4=lambda: UUID("12345678-9012-4000-8000-000000000000")),
+    )
     now = datetime(2026, 11, 20, 12, 0, tzinfo=UTC)
     db_session.add_all(
         [
@@ -183,6 +199,7 @@ async def test_issue_credit_and_cancel_order_idempotency(db_session: AsyncSessio
     assert c1.success is True and c1.idempotent_replay is False
     assert c2.success is True and c2.idempotent_replay is True
     assert c1.reference_id == c2.reference_id
+    assert redact_text(c1.message) == c1.message
 
     x1 = await cancel_order(db_session, order_id="TEST-O4", idempotency_key="idem-cancel-o4")
     x2 = await cancel_order(db_session, order_id="TEST-O4", idempotency_key="idem-cancel-o4")

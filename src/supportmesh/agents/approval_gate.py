@@ -6,6 +6,7 @@ import time
 from collections.abc import Callable, Coroutine
 from typing import Any
 
+from supportmesh.agents.action_checks import action_digest
 from supportmesh.observability import get_logger, log_node_trace
 from supportmesh.policy import DEFAULT_AUTO_REFUND_LIMIT_PAISE, requires_approval
 from supportmesh.state import TicketState
@@ -60,7 +61,11 @@ def make_approval_gate_node(
             outputs={"approval": approval},
             latency_ms=latency_ms,
         )
-        updates: dict[str, Any] = {"approval": approval}
+        updates: dict[str, Any] = {
+            "approval": approval,
+            "approval_action_digest": action_digest(state) if actions else None,
+            "human_approved_digest": None,
+        }
         if outcome is not None:
             updates["outcome"] = outcome
         return updates

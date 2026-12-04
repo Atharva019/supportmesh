@@ -18,7 +18,7 @@ All variables are read in `src/supportmesh/config.py`. Keep `.env.example` in sy
 |---|---|---|---|
 | `APP_ENV` | `local` / `ci` / `demo` | yes | |
 | `CONSOLE_API_URL` | `http://localhost:8000` | no | API base URL reachable by the Streamlit process |
-| `CONSOLE_ACCESS_KEY` | local secret | yes for console | Password gate for the browser-facing console |
+| `CUSTOMER_ACCESS_KEYS` | `{}` | yes for customer portal | API-only JSON map from seeded customer IDs to distinct sandbox keys |
 | `DATABASE_URL` | `postgresql+psycopg://user:pass@host:5432/supportmesh` | yes | |
 | `LLM_PROVIDER` | `fake`, `ollama`, `google_genai`, `openai`, `anthropic` | yes | `fake` makes no provider calls |
 | `LLM_MODEL` | provider-specific | yes | Must support tool calling and structured output |
@@ -47,25 +47,28 @@ docker compose up -d db
 uv sync --extra dev
 uv run alembic upgrade head
 uv run python -m supportmesh.seed
-docker compose up --build -d api console
+docker compose up --build -d api console staff
 ```
 
-Open the console at `http://localhost:8501`. The Docker Compose console points to
-the API service by its internal name; a locally launched Streamlit process uses
-`CONSOLE_API_URL` (default `http://localhost:8000`). The console lists tickets
-submitted in the current browser session. API keys and the approver token remain
-server-side in the console process environment. The console also requires its
-own `CONSOLE_ACCESS_KEY` before displaying tickets or approval controls.
-Set a separate random `APPROVER_TOKEN` to the same value in both services and restart
-them after changing it.
-For tickets that pause for review, choose **Approve and continue** to resume the
-ticket and see the outcome in the same conversation, or **Reject and escalate**
-to hand it off for human review.
+Before starting the API, set `APPROVER_TOKEN` to a random staff token and
+configure the customer keys in `.env`. Use distinct random keys for each
+fictional account and reserve `API_KEYS` for trusted API clients.
 
-`docker-compose.yml` defines `db` (Postgres 16 image with pgvector), `api`, and
-`console`. The API and console use the same image with separate commands. The API
-health check calls `/v1/health`; both app services run as the unprivileged
-`supportmesh` user.
+```dotenv
+CUSTOMER_ACCESS_KEYS='{"C-1001":"replace-with-random-key-one","C-1002":"replace-with-random-key-two"}'
+```
+
+Use the [customer portal](http://localhost:8501) with the key for a fictional
+customer. Its ticket history follows that customer across sessions. Use the
+[IT support workspace](http://localhost:8502) with the staff token to approve,
+reject, reply to, and resolve tickets. **Needs attention** lists pending approvals
+and handoffs. **All tickets** and the ticket ID search include prior decisions
+and execution records.
+
+Compose binds both UI ports to localhost and gives each app the internal API
+URL. Processes started directly use `CONSOLE_API_URL` (default
+`http://localhost:8000`). The API and Streamlit services use the same non-root
+image with separate commands. Configure the credentials on the API only.
 
 ## 4. Docker image
 
@@ -96,8 +99,8 @@ Pick one path and record the choice in `docs/progress.md`. Verify current free-t
 
 **Selected: Option A (Render + Neon).** `render.yaml` defines free Render API
 and console services built from the shared Dockerfile; configure a Neon Postgres
-URL with pgvector enabled. The console is gated by `CONSOLE_ACCESS_KEY`, and it
-uses a separate approver token when posting approvals. The Render free web
+URL with pgvector enabled. Configure `CUSTOMER_ACCESS_KEYS` on the API for the
+customer portal. Run the IT workspace locally for staff review. The Render free web
 services spin down after 15 minutes idle and can take about a minute to wake.
 Neon's free plan currently includes 100 compute-hours and 1 GB per project; the
 compute suspends after 5 minutes idle. Check the providers' live pages before
@@ -160,6 +163,24 @@ same high-value refund so the first run does not consume the refundable balance.
 | C-1001 requests a refund for damaged O-5002 | Approval pause with no write, then a single ₹6,400 refund on approval or none on rejection |
 | Customer asks for the standard return window | An intact answer giving the 14-day window |
 
+### ShopNest autonomy verification
+
+Run the paired development conversations against a dedicated disposable local
+pgvector database named `shopnest_qwen_bench` and local Ollama. The benchmark
+reseeds the database for each case. Point `--source` at the baseline checkout
+first, then at the candidate checkout, with the same database port.
+
+```bash
+uv run python -m evals.live_conversations --source /path/to/baseline --db-port 55517 --output /tmp/before.json
+uv run python -m evals.live_conversations --source . --db-port 55517 --output /tmp/after.json
+uv run python -m evals.compare_conversations /tmp/before.json /tmp/after.json /tmp/comparison.json
+```
+
+Apply Alembic revision `76aed00f1b82` before serving the new executor. It adds
+transaction receipts. Route pending approvals created before proposal binding
+to staff for renewed verification. New approvals bind the staff decision to
+the verified proposal and recheck eligibility under database locks.
+
 ## 7. Release checklist
 
 - [ ] CI green on `main`.
@@ -178,7 +199,7 @@ curl -s -X POST $API_URL/v1/tickets -H "X-API-Key: $KEY" -H "Content-Type: appli
 # poll GET /v1/tickets/{id} until status is resolved or pending_approval
 ```
 
-Then open the console, approve a pending ticket, and confirm the refund row appears exactly once.
+Open the customer portal and verify the ticket history using the matching sandbox key. For the approval smoke, run the localhost IT workspace against the target API, approve the pending ticket, and confirm exactly one sandbox refund appears.
 
 ## 9. Rollback
 

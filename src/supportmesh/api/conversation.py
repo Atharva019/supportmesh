@@ -14,11 +14,17 @@ CUSTOMER_FOLLOW_UP = "customer_follow_up"
 CUSTOMER_REPLY_REQUESTED = "customer_reply_requested"
 TICKET_SUBMITTED = "ticket_submitted"
 TICKET_COMPLETED = "ticket_completed"
+HANDOFF_CUSTOMER_REPLY = "handoff_customer_reply"
+STAFF_REPLY = "staff_reply"
+STAFF_RESOLVED = "staff_resolved"
+HANDOFF_STATUSES = ("escalated", "failed")
+_HANDOFF_EVENTS = (HANDOFF_CUSTOMER_REPLY, STAFF_REPLY, STAFF_RESOLVED)
 _MESSAGE_EVENTS = (
     TICKET_SUBMITTED,
     CUSTOMER_FOLLOW_UP,
     CUSTOMER_REPLY_REQUESTED,
     TICKET_COMPLETED,
+    *_HANDOFF_EVENTS,
 )
 
 
@@ -28,7 +34,7 @@ class FollowUpRequest(BaseModel):
 
 
 class ConversationMessage(BaseModel):
-    role: Literal["customer", "assistant"]
+    role: Literal["customer", "assistant", "staff"]
     text: str
 
 
@@ -58,11 +64,19 @@ def build_conversation(ticket: Ticket, events: list[TicketEvent]) -> TicketConve
         value = event.payload_json.get("message")
         if not isinstance(value, str) or event.event == TICKET_SUBMITTED:
             continue
-        role = "customer" if event.event == CUSTOMER_FOLLOW_UP else "assistant"
+        role: Literal["customer", "assistant", "staff"] = "assistant"
+        if event.event in (CUSTOMER_FOLLOW_UP, HANDOFF_CUSTOMER_REPLY):
+            role = "customer"
+        elif event.event in (STAFF_REPLY, STAFF_RESOLVED):
+            role = "staff"
         messages.append(ConversationMessage(role=role, text=redact_text(value)))
 
     # Tickets created before conversation support only have the final reply on the row.
-    if ticket.final_reply and (len(messages) == 1 or messages[-1].role == "customer"):
+    if (
+        ticket.final_reply
+        and not any(event.event in _HANDOFF_EVENTS for event in events)
+        and (len(messages) == 1 or messages[-1].role == "customer")
+    ):
         messages.append(
             ConversationMessage(role="assistant", text=redact_text(ticket.final_reply))
         )

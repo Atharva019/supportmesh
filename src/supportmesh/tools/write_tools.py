@@ -16,6 +16,13 @@ from supportmesh.redact import redact_text
 from supportmesh.tools.schemas import WriteActionResult
 
 
+def _payment_reference(prefix: str) -> str:
+    random_hex = uuid.uuid4().hex
+    # Break long digit runs so the phone redactor preserves customer-facing references.
+    separator = "abcdef"[int(random_hex[6], 16) % 6]
+    return f"{prefix}-{random_hex[:6]}{separator}{random_hex[7:12]}"
+
+
 async def issue_refund(
     session: AsyncSession,
     *,
@@ -46,7 +53,7 @@ async def issue_refund(
         )
 
     refund = Refund(
-        id=f"R-{uuid.uuid4().hex[:12]}",
+        id=_payment_reference("R"),
         order_id=order_id,
         amount_paise=amount_paise,
         reason=redact_text(reason),
@@ -86,7 +93,7 @@ async def issue_credit(
         )
 
     credit = Credit(
-        id=f"CR-{uuid.uuid4().hex[:12]}",
+        id=_payment_reference("CR"),
         customer_id=customer_id,
         amount_paise=amount_paise,
         reason=redact_text(reason),

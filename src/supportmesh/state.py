@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+from datetime import date
 from enum import StrEnum
-from typing import Any, Literal, Self, TypedDict
+from typing import Any, Literal, NotRequired, Self, TypedDict
 
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, model_validator
 
@@ -27,6 +28,7 @@ class TriageOutput(BaseModel):
     """Structured output produced by the triage node."""
 
     intent: Intent
+    request_kind: Literal["question", "action", "clarification", "unclear"] = "unclear"
     urgency: Literal["low", "medium", "high"]
     sentiment: Literal["negative", "neutral", "positive"]
     abuse_detected: bool = False
@@ -125,6 +127,23 @@ class ExecutedAction(BaseModel):
     message: str = ""
 
 
+class OrderChoice(BaseModel):
+    order_id: str
+    placed_on: date
+    items: list[str]
+
+
+class OrderClarification(BaseModel):
+    """Server-authored question context saved with the current ticket question."""
+
+    stage: Literal["issue", "order_id", "order_choice", "consent"]
+    intent: Intent
+    request: str
+    attempts: int = Field(default=0, ge=0, le=2)
+    choices: list[OrderChoice] = Field(default_factory=list, max_length=3)
+    order_id: str | None = None
+
+
 class TicketState(TypedDict):
     """LangGraph state shared across all SupportMesh nodes."""
 
@@ -132,6 +151,8 @@ class TicketState(TypedDict):
     customer_id: str
     message: str  # untrusted data
     is_follow_up: bool
+    clarification: OrderClarification | None
+    request_kind: Literal["question", "action", "clarification", "unclear"]
     intent: Intent | None
     urgency: Literal["low", "medium", "high"] | None
     sentiment: Literal["negative", "neutral", "positive"] | None
@@ -143,6 +164,9 @@ class TicketState(TypedDict):
     critic: CriticVerdict | None
     revision_count: int
     approval: Literal["not_needed", "pending", "approved", "rejected"]
+    critic_action_digest: NotRequired[str | None]
+    approval_action_digest: NotRequired[str | None]
+    human_approved_digest: NotRequired[str | None]
     executed: list[ExecutedAction]
     final_reply: str | None
     awaiting_customer: bool
