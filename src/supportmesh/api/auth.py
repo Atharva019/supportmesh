@@ -4,8 +4,11 @@ from __future__ import annotations
 
 import hashlib
 import secrets
+from dataclasses import dataclass
+from typing import Literal
 
 from fastapi import HTTPException, Request, status
+from pydantic import SecretStr
 
 from supportmesh.config import Settings, get_settings
 
@@ -38,9 +41,56 @@ async def verify_api_key(request: Request) -> str:
     return hashlib.sha256(api_key.encode("utf-8")).hexdigest()
 
 
-async def verify_approver_token(request: Request) -> str:
-    """Validate the ``X-Approver-Token`` header (never accepts client API keys)."""
+@dataclass(frozen=True)
+class StaffIdentity:
+    id: str
+    role: Literal["worker", "lead"]
+
+
+def _named_staff(request: Request) -> StaffIdentity:
     settings = _get_settings(request)
+    token = request.headers.get("X-Staff-Token", "")
+    groups: tuple[tuple[dict[str, SecretStr], Literal["worker", "lead"]], ...] = (
+        (settings.staff_access_keys, "worker"),
+        (settings.lead_access_keys, "lead"),
+    )
+    identities = [
+        StaffIdentity(staff_id, role)
+        for people, role in groups
+        for staff_id, secret in people.items()
+        if token and secrets.compare_digest(token.encode(), secret.get_secret_value().encode())
+    ]
+    incompatible_keys = settings.api_key_set | {
+        secret.get_secret_value() for secret in settings.customer_access_keys.values()
+    }
+    if len(identities) != 1 or _matches_any(token, incompatible_keys):
+        raise HTTPException(status_code=401, detail="Invalid or missing X-Staff-Token")
+    return identities[0]
+
+
+async def verify_staff_token(request: Request) -> StaffIdentity:
+    settings = _get_settings(request)
+    if (
+        settings.staff_access_keys
+        or settings.lead_access_keys
+        or "X-Staff-Token" in request.headers
+    ):
+        return _named_staff(request)
+    return StaffIdentity(await verify_approver_token(request), "lead")
+
+
+async def verify_approver_token(request: Request) -> str:
+    """Authorize a named lead or the single-user legacy sandbox approver."""
+    settings = _get_settings(request)
+    if (
+        settings.staff_access_keys
+        or settings.lead_access_keys
+        or "X-Staff-Token" in request.headers
+    ):
+        identity = _named_staff(request)
+        if identity.role != "lead":
+            raise HTTPException(status_code=403, detail="Only leads can approve actions")
+        return identity.id
     token = request.headers.get("X-Approver-Token", "")
     api_key = request.headers.get("X-API-Key", "")
     expected = settings.approver_token.get_secret_value()
@@ -87,6 +137,11 @@ async def verify_customer_key(request: Request) -> str:
         if key and secrets.compare_digest(key.encode(), secret.get_secret_value().encode())
     ]
     privileged = settings.api_key_set | {settings.approver_token.get_secret_value()}
+    privileged.update(
+        secret.get_secret_value()
+        for people in (settings.staff_access_keys, settings.lead_access_keys)
+        for secret in people.values()
+    )
     if len(matches) != 1 or _matches_any(key, privileged):
         raise HTTPException(status_code=401, detail="Invalid or missing customer access key")
     return matches[0]

@@ -11,7 +11,13 @@ from typing import Annotated, Any
 from fastapi import Depends, HTTPException, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from supportmesh.api.auth import verify_api_key, verify_approver_token, verify_customer_key
+from supportmesh.api.auth import (
+    StaffIdentity,
+    verify_api_key,
+    verify_approver_token,
+    verify_customer_key,
+    verify_staff_token,
+)
 from supportmesh.config import Settings, get_settings
 from supportmesh.db.session import async_session
 
@@ -98,13 +104,14 @@ async def rate_limited_customer(
 
 
 async def rate_limited_staff(
-    request: Request, approver: Annotated[str, Depends(verify_approver_token)]
-) -> None:
-    await limit_requests(request, f"staff:{approver}")
+    request: Request, identity: Annotated[StaffIdentity, Depends(verify_staff_token)]
+) -> StaffIdentity:
+    await limit_requests(request, f"staff:{identity.id}")
+    return identity
 
 
 CustomerDep = Annotated[str, Depends(rate_limited_customer)]
-StaffDep = Annotated[None, Depends(rate_limited_staff)]
+StaffDep = Annotated[StaffIdentity, Depends(rate_limited_staff)]
 RateLimitedKey = Annotated[str, Depends(enforce_rate_limit)]
 ApproverDep = Annotated[str, Depends(verify_approver_token)]
 AppSettings = Annotated[Settings, Depends(get_app_settings)]

@@ -37,23 +37,3 @@ services:
         value: "20"
       - key: LANGSMITH_TRACING
         value: "false"
-
-  - type: web
-    name: supportmesh-console
-    runtime: docker
-    plan: free
-    region: oregon
-    dockerfilePath: ./docker/Dockerfile
-    dockerContext: .
-    dockerCommand: streamlit run console/app.py --server.port 10000 --server.address 0.0.0.0
-    envVars:
-      - key: APP_ENV
-        value: demo
-      - key: PORT
-        value: "10000"
-      - key: CONSOLE_API_URL
-        sync: false
-      - key: DAILY_TICKET_CAP
-        value: "50"
-      - key: MAX_MESSAGE_CHARS
-        value: "2000"

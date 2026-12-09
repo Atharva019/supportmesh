@@ -4,11 +4,9 @@
 
 | Env | Purpose | LLM | Database |
 |---|---|---|---|
-| `local` | Development | Ollama (free) or a hosted key | docker compose Postgres + pgvector |
+| `local` | Development | Ollama | docker compose Postgres + pgvector |
 | `ci` | Lint, types, unit tests, smoke | Fake models only | Postgres service container |
-| `demo` | Public portfolio demo | Hosted model (cheap tier) | Managed Postgres with pgvector |
-
-Ollama cannot run on free hosting tiers, so the demo environment needs a hosted model. Keep the model choice in config so switching is one env var.
+| `demo` | Public portfolio demo | Fake models and fictional ShopNest data | Managed Postgres with pgvector |
 
 ## 2. Environment variables
 
@@ -17,7 +15,6 @@ All variables are read in `src/supportmesh/config.py`. Keep `.env.example` in sy
 | Variable | Example / default | Required | Notes |
 |---|---|---|---|
 | `APP_ENV` | `local` / `ci` / `demo` | yes | |
-| `CONSOLE_API_URL` | `http://localhost:8000` | no | API base URL reachable by the Streamlit process |
 | `CUSTOMER_ACCESS_KEYS` | `{}` | yes for customer portal | API-only JSON map from seeded customer IDs to distinct sandbox keys |
 | `DATABASE_URL` | `postgresql+psycopg://user:pass@host:5432/supportmesh` | yes | |
 | `LLM_PROVIDER` | `fake`, `ollama`, `google_genai`, `openai`, `anthropic` | yes | `fake` makes no provider calls |
@@ -30,7 +27,10 @@ All variables are read in `src/supportmesh/config.py`. Keep `.env.example` in sy
 | `LANGSMITH_API_KEY` | | if tracing | |
 | `LANGSMITH_PROJECT` | `supportmesh-dev` | no | Separate project per env |
 | `API_KEYS` | comma-separated | yes | Client keys |
-| `APPROVER_TOKEN` | long random string | yes | Separate from API keys |
+| `STAFF_ACCESS_KEYS` | `{}` | for named workers | JSON map from worker ID to access key |
+| `LEAD_ACCESS_KEYS` | `{}` | for named leads | JSON map from lead ID to access key |
+| `APPROVER_TOKEN` | long random string | legacy only | Used only when both staff maps are empty |
+| `FALLBACK_LLM_PROVIDER` / `FALLBACK_LLM_MODEL` | empty | no | Set both to enable one alternate provider attempt |
 | `AUTO_REFUND_LIMIT_PAISE` | `200000` | no | ₹2,000; policy default |
 | `MAX_MESSAGE_CHARS` | `2000` | no | |
 | `MAX_TOOL_CALLS_PER_RUN` | `6` | no | |
@@ -47,84 +47,139 @@ docker compose up -d db
 uv sync --extra dev
 uv run alembic upgrade head
 uv run python -m supportmesh.seed
-docker compose up --build -d api console staff
+docker compose up --build -d api
 ```
 
-Before starting the API, set `APPROVER_TOKEN` to a random staff token and
-configure the customer keys in `.env`. Use distinct random keys for each
-fictional account and reserve `API_KEYS` for trusted API clients.
+Before starting the API, configure `CUSTOMER_ACCESS_KEYS`, `STAFF_ACCESS_KEYS`,
+and `LEAD_ACCESS_KEYS` with distinct random keys. Use unique role IDs of at
+most 64 characters. Workers start available and can pause new assignments from
+their workspace. Leads can see and assign existing unassigned handoffs. Apply
+Alembic revision `b7e0a33fa416` before starting the updated API.
+
+The staff workspace sends named credentials using `X-Staff-Token`. With both
+named role maps empty, use the legacy staff sign-in option and `APPROVER_TOKEN`
+for the single-user sandbox. Reserve `API_KEYS` for trusted API clients.
 
 ```dotenv
 CUSTOMER_ACCESS_KEYS='{"C-1001":"replace-with-random-key-one","C-1002":"replace-with-random-key-two"}'
 ```
 
-Use the [customer portal](http://localhost:8501) with the key for a fictional
-customer. Its ticket history follows that customer across sessions. Use the
-[IT support workspace](http://localhost:8502) with the staff token to approve,
-reject, reply to, and resolve tickets. **Needs attention** lists pending approvals
-and handoffs. **All tickets** and the ticket ID search include prior decisions
-and execution records.
+Open the [Agent Workspace](http://127.0.0.1:8000/). **Staff sign in** gives workers
+and leads access to the **Conversations** queue according to their role.
+**Needs attention** lists pending approvals and handoffs. **All conversations**
+and the ticket ID search include prior decisions and execution records.
 
-Compose binds both UI ports to localhost and gives each app the internal API
-URL. Processes started directly use `CONSOLE_API_URL` (default
-`http://localhost:8000`). The API and Streamlit services use the same non-root
-image with separate commands. Configure the credentials on the API only.
+Use the [compact customer chat](http://127.0.0.1:8000/workspace/?view=chat)
+or **Playground** with a fictional customer's key. They create tickets in the
+connected sandbox account's history. The browser keeps credentials in memory
+until sign-out or reload. The same FastAPI service handles the API and both
+browser views. From a previous Compose setup, stop the obsolete UI containers
+with `docker compose up --build -d --remove-orphans api`.
 
 ## 4. Docker image
 
 - Multi-stage build: dependency stage with `uv`, then a slim runtime stage.
 - Non-root user, no dev dependencies, no `.env` in the image.
 - Health check hits `GET /v1/health`.
-- One image runs the API; the console uses the same image with a different command, or a separate small Dockerfile.
+- One image serves the API, agent workspace, and customer chat.
 
 ## 5. CI (GitHub Actions)
 
 `.github/workflows/ci.yml` on every push and PR:
 
 1. Set up Python 3.12 and `uv`, restore cache.
-2. `uv sync --frozen`.
+2. `uv sync --frozen --extra dev`.
 3. `ruff check`, `ruff format --check`.
 4. `pyright`.
-5. `pytest -q` with a Postgres + pgvector service container (no real LLM calls).
-6. `pip-audit` scans the installed locked environment; Gitleaks scans repository history for secrets.
-7. Build the Docker image (no push on PRs).
+5. Apply migrations and run `pytest -q` with a Postgres + pgvector service container.
+6. Run the desktop and mobile Chrome smoke with fictional data and fake models.
+7. `pip-audit` scans the installed locked environment and Gitleaks scans repository history for secrets.
+8. Build the Docker image without pushing on PRs.
 
 `.github/workflows/evals-manual.yml` (manual dispatch): runs the eval harness on the `dev` split against a chosen provider, uploads the metrics JSON as an artifact. Never run paid evals automatically on every push.
 
-`.github/workflows/deploy.yml` on tags or `main` after CI is green: builds and pushes the image or triggers the host's deploy hook.
+`.github/workflows/deploy.yml` calls a single Render deploy hook after eligible CI runs or when dispatched manually on `main`. Render builds the image from the repo.
 
-## 6. Hosting (demo)
+## 6. Hosted demo setup on Render + Neon
 
-Pick one path and record the choice in `docs/progress.md`. Verify current free-tier limits before committing, as they change.
+The public portfolio deployment uses fictional ShopNest data and the fake model.
+Review current plan limits before provisioning. [Render free services](https://render.com/docs/free) · [Neon pricing](https://neon.com/pricing)
 
-**Selected: Option A (Render + Neon).** `render.yaml` defines free Render API
-and console services built from the shared Dockerfile; configure a Neon Postgres
-URL with pgvector enabled. Configure `CUSTOMER_ACCESS_KEYS` on the API for the
-customer portal. Run the IT workspace locally for staff review. The Render free web
-services spin down after 15 minutes idle and can take about a minute to wake.
-Neon's free plan currently includes 100 compute-hours and 1 GB per project; the
-compute suspends after 5 minutes idle. Check the providers' live pages before
-creating resources because terms can change: [Render free services](https://render.com/docs/free),
-[Neon pricing](https://neon.com/pricing), [Neon pgvector](https://neon.com/docs/extensions/pgvector).
+### 1. Prepare the Neon database
 
-Provisioning is a human step. Set secrets in Render, configure the Neon database
-and `vector` extension, then run migrations and seed from a trusted local machine
-using the Neon connection string. The demo blueprint starts with the fake model
-and fake embeddings, so it makes no model-provider calls. Add a hosted model only
-after selecting a provider and setting its spend limit.
+1. Create a Neon project or branch with a fresh database dedicated to the
+   portfolio demo. In **Connect**, select that branch, database, and role. Copy
+   its direct connection string with pooling turned off. SupportMesh already
+   pools connections to Postgres. Keep the SSL parameters and change only the
+   URL scheme from `postgresql://` to `postgresql+psycopg://` for the app.
+   [Neon connection instructions](https://neon.com/docs/connect/connect-from-any-app)
+2. In the Neon SQL Editor for that same database, run
+   `CREATE EXTENSION IF NOT EXISTS vector;` before running Alembic.
+   [Neon pgvector setup](https://neon.com/docs/extensions/pgvector)
+3. From a trusted machine, open the repository at the revision you will deploy
+   and run the commands below. Paste the direct connection string at the prompt.
+   The migration also adds ticket ownership and the staff availability table.
 
-**Option B (Google ecosystem):** Cloud Run for API and console, Cloud SQL for Postgres with pgvector or a managed external Postgres, Secret Manager for secrets. More setup and a higher cost floor.
+> Run the seed command only on a fresh fictional demo database. It replaces
+> customer, order, ticket, refund, and credit records. For later schema releases,
+> run the migration alone.
 
-Either way:
+```bash
+uv sync --locked
+(
+  set -e
+  read -rsp 'Paste the direct Neon postgresql:// connection string: ' supportmesh_neon_dsn
+  printf '\n'
+  case "$supportmesh_neon_dsn" in
+    postgresql://*) ;;
+    *) printf 'Expected a direct Neon URL starting with postgresql://.\n' >&2; exit 1 ;;
+  esac
+  export DATABASE_URL="postgresql+psycopg://${supportmesh_neon_dsn#postgresql://}"
+  export APP_ENV=demo EMBEDDING_PROVIDER=fake EMBEDDING_MODEL=fake
+  uv run alembic upgrade head
+  uv run python -m supportmesh.seed
+)
+```
 
-- Run `alembic upgrade head` as a release or pre-deploy step, not inside app startup.
-- Run the seed and KB ingestion once per environment, and again only when `data/kb/` changes.
-- Free tiers may sleep when idle. Document the cold-start delay in the README and make the console show a "waking the API" state.
-- Set `DAILY_TICKET_CAP` and a provider-side spend limit for the LLM key.
+### 2. Configure the Render service
 
-On slower local hardware, `GRAPH_NODE_TIMEOUT_SECONDS=120` is an optional
-development override when diagnosing model-assisted cases. Compare runs with
-the same deadline. Measure hosted latency separately on staging.
+Create a Blueprint from [`render.yaml`](../render.yaml) on the release branch.
+The Blueprint creates `supportmesh-api`. Render asks for
+the initial `sync: false` values. For existing services or keys absent from the
+Blueprint, add the values under the corresponding service's **Environment**
+page. Save and deploy after setting them. [Render Blueprint setup](https://render.com/docs/infrastructure-as-code) · [Render environment settings](https://render.com/docs/configure-environment-variables)
+
+| Where | Setting | Value to enter |
+|---|---|---|
+| Render API | `DATABASE_URL` | The direct Neon URL with the `postgresql+psycopg://` scheme and SSL parameters from Step 1 |
+| Render API | `API_KEYS` | One random key for trusted API clients or smoke tests. Separate multiple keys with commas. |
+| Render API | `CUSTOMER_ACCESS_KEYS` | Raw JSON such as `{"C-1001":"replace-with-customer-key","C-1002":"replace-with-another-key"}`. Use seeded customer IDs. |
+| Render API | `STAFF_ACCESS_KEYS` | Add manually for named staff. Raw JSON such as `{"worker-ana":"replace-with-worker-key","worker-ravi":"replace-with-another-worker-key"}`. |
+| Render API | `LEAD_ACCESS_KEYS` | Add manually for named leads. Raw JSON such as `{"lead-mira":"replace-with-lead-key"}`. Leads can approve gated actions. |
+| Render API | `APPROVER_TOKEN` | Legacy single-user option. The Blueprint prompts for it. If using named roles, enter a separate random placeholder since the app ignores it in that mode. |
+
+Generate a separate value for each placeholder with `openssl rand -hex 32`.
+Paste the JSON values into Render without surrounding quotes. Give reviewers
+only the fictional customer key intended for them. Keep the Neon URL, trusted
+API key, staff and lead keys, and deploy hook private. Leave the Blueprint's
+`APP_ENV=demo`, fake model and embeddings, `DAILY_TICKET_CAP=50`,
+and `LANGSMITH_TRACING=false` in place.
+
+Share the Render service URL with reviewers, appending `/workspace/?view=chat`
+to open the compact customer chat directly. For staff, open the service URL
+and sign in using a configured worker or lead key.
+
+If an earlier Blueprint created `supportmesh-console`, verify the workspace on
+`supportmesh-api` after syncing the updated Blueprint. Render retains the old
+service until an operator retires it. [Render Blueprint resource removal](https://render.com/docs/infrastructure-as-code#deleting-resources)
+
+### 3. Connect CI to Render if you want automatic deployments
+
+In the Render API service's settings, copy its **Deploy Hook** URL. Add it in
+GitHub under **Settings → Secrets and variables → Actions → New repository
+secret** as `RENDER_DEPLOY_HOOK_URL`. This workflow deploys the API and workspace together.
+The hook is optional for a manual launch from the Render dashboard.
+[Render deploy hooks](https://render.com/docs/deploy-hooks)
 
 ### Hosted model staging gate
 
@@ -192,14 +247,36 @@ the verified proposal and recheck eligibility under database locks.
 
 ## 8. Post-deploy smoke test
 
+Substitute the actual Render service URL. The requests should return HTTP 200
+after redirects.
+
 ```bash
-curl -s $API_URL/v1/health
-curl -s -X POST $API_URL/v1/tickets -H "X-API-Key: $KEY" -H "Content-Type: application/json" \
-  -d '{"customer_id":"C-1001","message":"My order O-5001 arrived damaged, I want a refund"}'
-# poll GET /v1/tickets/{id} until status is resolved or pending_approval
+API_URL=https://supportmesh-api.onrender.com
+curl --fail --silent --show-error "$API_URL/v1/health"
+curl --fail --silent --show-error "$API_URL/v1/ready"
+curl --fail --silent --show-error --location --output /dev/null "$API_URL/"
 ```
 
-Open the customer portal and verify the ticket history using the matching sandbox key. For the approval smoke, run the localhost IT workspace against the target API, approve the pending ticket, and confirm exactly one sandbox refund appears.
+1. Open `/workspace/?view=chat` and sign in with a configured fictional customer
+   key. Start a chat, select **Track an order**, and ask about order `O-5001`
+   as `C-1001`. Confirm the delivered status and tracking details appear on the
+   original ticket. Sign in as another customer with a separate key and verify
+   the first customer's conversation is absent.
+2. For the first approval smoke on a fresh sandbox, ask as `C-1001` for a refund
+   on the damaged Wireless Headphones from `O-5002`. Open the workspace on the
+   Render service, sign in as a lead, and confirm the
+   ticket reaches **Pending approvals** with zero refunds on that order.
+   Approve it, then check that the customer sees the ₹6,400 confirmation and
+   exactly one refund exists for the order. A repeat run needs an unused
+   fixture because the first approval settles the refundable balance.
+
+To check the refund count and amount before and after approval, run this
+read-only query in the Neon SQL Editor for the demo database. Expect no rows
+before approval and one row with `amount_paise = 640000` afterward.
+
+```sql
+SELECT id, amount_paise FROM refunds WHERE order_id = 'O-5002';
+```
 
 ## 9. Rollback
 

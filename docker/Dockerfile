@@ -14,10 +14,9 @@ WORKDIR /app
 ENV PATH="/app/.venv/bin:$PATH" PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
 COPY --from=builder --chown=supportmesh:supportmesh /app/.venv /app/.venv
 COPY --chown=supportmesh:supportmesh src ./src
-COPY --chown=supportmesh:supportmesh console ./console
 COPY --chown=supportmesh:supportmesh data ./data
 COPY --chown=supportmesh:supportmesh migrations ./migrations
 COPY --chown=supportmesh:supportmesh alembic.ini ./alembic.ini
 USER supportmesh
-EXPOSE 8000 8501
+EXPOSE 8000
 CMD ["uvicorn", "supportmesh.api.main:app", "--host", "0.0.0.0", "--port", "8000"]

@@ -23,7 +23,7 @@ Most agent demos stop at "it called a tool". This one covers what production age
 | Human-in-the-loop | `interrupt` / resume with Postgres-backed checkpoints |
 | Evals and observability | LangSmith datasets, experiments, traces, cost and latency tracking |
 | Security | Prompt-injection tests, least-privilege tools, idempotent refunds, PII redaction |
-| Deployment | Docker, CI, and a Render-ready API + Streamlit console |
+| Deployment | Docker, CI, and one Render-ready service for the API and browser workspace |
 
 ## Architecture at a glance
 
@@ -100,25 +100,20 @@ uv sync --extra dev
 uv run alembic upgrade head
 uv run python -m supportmesh.seed # mock customers, orders, KB ingestion
 uv run uvicorn supportmesh.api.main:app --reload
-# Run each Streamlit app in its own terminal.
-uv run streamlit run console/app.py --server.address 127.0.0.1 --server.port 8501
-uv run streamlit run console/staff.py --server.address 127.0.0.1 --server.port 8502
 ```
 
-Or run the containerized API and console after migrating and seeding the local
-database:
+Or start the containerized API and workspace after migrating and seeding the
+local database:
 
 ```bash
-docker compose up --build -d api console staff
+docker compose up --build -d api
 ```
 
-Open the [customer portal](http://localhost:8501) with a customer key from
-`CUSTOMER_ACCESS_KEYS`. Customers can start tickets, find previous conversations,
-and keep chatting with IT support after a handoff. Open the
-[IT support workspace](http://localhost:8502) with `APPROVER_TOKEN` to review the
-shared queue, approve or reject proposed actions, and reply to or resolve escalations.
-Set both values in the API environment. See [local setup](docs/deploy.md#3-local-development)
-for the customer key format.
+The [Agent Workspace](http://127.0.0.1:8000/) opens at the API's base URL.
+Use **Staff sign in** with a key from `STAFF_ACCESS_KEYS` or `LEAD_ACCESS_KEYS`
+to monitor workload, handle assigned conversations, or review approvals.
+The [compact customer chat](http://127.0.0.1:8000/workspace/?view=chat) and
+Playground use keys from `CUSTOMER_ACCESS_KEYS`. [Local setup](docs/deploy.md#3-local-development)
 
 Run the evals:
 
@@ -141,7 +136,7 @@ supportmesh/
 │   ├── phases.md          # build plan with acceptance criteria
 │   └── progress.md        # live status, decisions, results
 ├── src/supportmesh/       # application code
-├── console/               # Streamlit demo console
+│   └── api/workspace/      # agent workspace and customer chat assets
 ├── evals/                 # datasets, metrics, runners
 ├── data/kb/               # policy and FAQ markdown (the RAG corpus)
 ├── migrations/            # Alembic
@@ -163,7 +158,7 @@ MIT. See [LICENSE](LICENSE).
 ## Limitations
 
 - ShopNest data is fictional and all writes stay in the local or hosted sandbox database. There is no payment integration.
-- The portals use sandbox access keys and a shared staff token. The IT workspace is configured for local use.
+- The portals use sandbox access keys. The staff and lead workspace is for local review.
 - Rate limiting is in memory per API process. A multi-instance deployment needs a shared rate-limit store.
 - Demo tickets are not automatically purged after 30 days yet; hosted data retention needs a scheduled cleanup job.
 - LLM checks are probabilistic. Deterministic policy checks enforce eligibility and money limits.

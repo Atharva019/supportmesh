@@ -21,7 +21,7 @@
 | LLM | Ollama locally; a hosted model for the demo | Must support tool calling and structured output |
 | Embeddings | Local `bge-small` family or hosted | Configurable |
 | Observability | LangSmith, JSON logs | |
-| Console | Streamlit | |
+| Browser frontend | HTML, CSS, and JavaScript | Served by FastAPI |
 | Packaging | Docker, docker compose, GitHub Actions | |
 
 Pin exact versions in `uv.lock`. Add nothing outside this table without asking the human.
@@ -186,8 +186,7 @@ src/supportmesh/
 ├── kb/                  # ingest.py, retriever.py
 ├── prompts/             # versioned prompt files
 ├── db/                  # models.py, session.py
-└── api/                 # main.py, routes.py, auth.py, deps.py
-console/app.py
+└── api/                 # main.py, routes.py, auth.py, deps.py, workspace/ assets
 evals/                   # datasets/, run.py, metrics.py, judges.py
 data/kb/                 # policy markdown with front matter (doc_id, effective_date)
 migrations/

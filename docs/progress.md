@@ -5,10 +5,12 @@
 ## Current status
 
 - **Current phase:** 6 (in progress)
-- **Last updated:** 2026-12-04
-- **Blocked on:** nothing
+- **Last updated:** 2026-12-09
+- **Production:** Hosted provider qualification and Render + Neon acceptance are pending.
 
 ## Recent work
+
+- 2026-12-09: Replaced Streamlit with the FastAPI Agent Workspace and compact customer chat. Added scoped worker and lead access, transactional handoff assignment, and a Chrome smoke for tracking, history, approvals, and staff replies. The scoped revision passed 104 Python tests, Ruff, Pyright, and the desktop and mobile Chrome smoke against disposable Postgres. The approved refund produced one ledger entry and one action receipt. Hosted deployment is pending.
 
 - 2026-12-04: Compared 12 matched development conversations using local Qwen 3.5 9B and the 60-second node budget. The first candidate closed 7/10 eligible tickets autonomously versus 6/10 at baseline. The latest results by scenario, including targeted reruns after critic fixes, were 9/10 with both required staff routes correct, one avoidable handoff, and zero unexpected writes. The latest delivery-credit run timed out in the critic without issuing credit, so that workflow has no release sign-off. The live damaged-headphones walkthrough reached one ₹6,400 approval in 35.58 seconds with zero ledger changes before or after rejection. [Paired benchmark and retests](../evals/results/shopnest_autonomy_20261204.json).
 - 2026-12-04: Implemented scoped order lookup and customer selection, separate action consent, version-checked policy answers, compact critic evidence, and transactional settlement receipts. The damaged-headphones API scenario reached approval by item name. Changing order eligibility before approval prevented the refund, and two concurrent approvals for the same balance issued exactly one refund. All 101 checks passed in the fake-model pytest suite, with Ruff and Pyright green. LangGraph 1.2.24, LangChain 1.5.2, langchain-ollama 1.2.0, and Pydantic 2.14.4 were used. [Graph API](https://docs.langchain.com/oss/python/langgraph/graph-api) [Structured output](https://docs.langchain.com/oss/python/langchain/structured-output).
@@ -87,7 +89,7 @@ Repeat the matched live Qwen suite to check transaction stability, particularly 
 
 ### Phase 6: Console, hardening, deploy
 - [x] Customer portal with scoped ticket history and IT support workspace with shared queue, approval decisions, and same-ticket handoff
-- [x] Non-root runtime Dockerfile, Compose API/console services, health check, Render Blueprint and post-CI deploy hook workflow
+- [x] Non-root runtime image serving the browser workspace and API, Compose services, health check, Render Blueprint, and deploy hook
 - [x] README pitch, architecture, results, quickstart and limitations sections
 - [ ] Hosted demo + smoke test
 - [ ] Security checklist fully verified in CI and on the hosted demo
@@ -128,7 +130,7 @@ Record the exact versions the agent actually installed and the docs it relied on
 | langchain | 1.5.2 | |
 | langgraph-checkpoint-postgres | 3.2.1 | |
 | fastapi | 0.165.0 | |
-| streamlit | 1.67.0 | Phase 6 console |
+| streamlit | 1.67.0 | Historical Phase 6 console, retired |
 | uv | 0.12.1 | Lockfile and container build |
 | sqlalchemy | 2.1.9 | |
 | pgvector (extension) | pg16 (`pgvector/pgvector:pg16`) | Python `pgvector==0.5.1` |

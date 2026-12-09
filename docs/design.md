@@ -10,7 +10,7 @@ Support teams spend most of their time on repetitive, policy-bound tickets: "whe
 
 | User | Needs |
 |---|---|
-| Customer (simulated via API/console) | Fast, correct, polite resolution |
+| Customer (simulated via API or browser) | Fast, correct, polite resolution |
 | Support lead / approver | See pending risky actions with full context; approve or reject in one click |
 | Developer / reviewer (you, recruiters) | Readable traces, reproducible evals, clear architecture |
 
@@ -20,7 +20,7 @@ Support teams spend most of their time on repetitive, policy-bound tickets: "whe
 - Text tickets about orders for one fictional store (ShopNest, INR).
 - Intents: `refund_request`, `order_status`, `shipping_delay`, `damaged_item`, `cancel_order`, `account_issue`, `policy_question`, `other`.
 - Policy RAG, read tools, write actions via deterministic executor, critic, approval gate, escalation.
-- REST API, Streamlit console, eval harness, Docker, CI, hosted demo.
+- REST API, browser workspace, eval harness, Docker, CI, hosted demo.
 
 **Non-goals**
 - Real payments, email or chat integrations, multi-tenant auth, voice, multilingual support, fine-tuning, a production queue system.
@@ -72,7 +72,7 @@ The KB must also contain realistic **messy cases**: an exception clause for fest
 | `GET /v1/tickets/{id}/conversation` | `X-API-Key` | `{messages: [{role, text}], reply_to}` |
 | `POST /v1/tickets/{id}/conversation` | `X-API-Key`; `{reply_to, message}` | `202 {ticket_id, status}` |
 | `GET /v1/tickets/{id}/events` | `X-API-Key` | ordered audit trail |
-| `POST /v1/tickets/{id}/approval` | `X-Approver-Token`; `{decision: "approve"\|"reject", note, request_id?}` | `{status}` |
+| `POST /v1/tickets/{id}/approval` | Lead `X-Staff-Token`; `{decision: "approve"\|"reject", note, request_id?}` | `{status}` |
 | `GET /v1/health`, `GET /v1/ready` | none | liveness and readiness |
 
 Ticket statuses: `queued`, `processing`, `pending_approval`, `resolved`, `escalated`, `failed`.
@@ -86,24 +86,29 @@ for your reply** in the customer portal. Agent follow-ups count toward the daily
 |---|---|---|
 | `GET` and `POST /v1/customer/tickets` | `X-Customer-Key` | List and create tickets for the signed-in customer |
 | `GET /v1/customer/tickets/{id}` and `POST /v1/customer/tickets/{id}/conversation` | `X-Customer-Key` | View the ticket and send agent or staff follow-ups |
-| `GET /v1/staff/tickets` and `GET /v1/staff/tickets/{id}` | `X-Approver-Token` | Browse the shared queue and view redacted records |
-| `POST /v1/staff/tickets/{id}/conversation` | `X-Approver-Token` | Reply on a handoff and optionally resolve it |
+| `GET /v1/staff/tickets` and `GET /v1/staff/tickets/{id}` | `X-Staff-Token` | Workers see their assigned tickets. Leads see the team queue. |
+| `POST /v1/staff/tickets/{id}/conversation` | `X-Staff-Token` | Reply on a visible handoff and optionally resolve it |
+| `GET /v1/staff/dashboard` | `X-Staff-Token` | Personal workload for workers and team workload for leads |
+| `PUT /v1/staff/availability` | Worker `X-Staff-Token` | Pause or resume receiving new handoffs |
+| `PUT /v1/staff/tickets/{id}/assignment` | Lead `X-Staff-Token` | Assign, reassign, or unassign an open handoff |
 
-Agent processing runs in a background task inside the API process. The staff
-queue reads saved ticket statuses from Postgres.
+The legacy `X-Approver-Token` remains available for the single-user sandbox
+when both named role maps are empty. Agent processing runs in a background
+task. The staff queue reads saved ticket statuses from Postgres.
 
-## 7. Streamlit workspaces
+## 7. Browser workspaces
 
-**Customer portal.** A fictional customer signs in, starts a support request,
-and can return to earlier conversations from another session. The ticket shows
-whether the agent is working, needs a reply, is waiting for approval, or has
-handed off to IT support. IT support replies appear in the same thread.
+**Customer chat.** Customers sign in to a compact chat with access to past
+tickets. Each new chat offers issue options and accepts free
+text. The ticket explains who needs to act next. IT support replies appear in
+the original conversation.
 
-**IT support workspace.** Staff sign in with the approver token. **Needs
-attention** shows pending approvals, escalations, and workflow failures. Staff
-can review the proposed action, approve or reject it, and see the recorded decision
-and execution result. For a handoff they can send a reply or reply and resolve
-the ticket. Search and queue filters keep previous records accessible.
+**Agent workspace.** Workers and leads sign in with individual sandbox
+keys. Each new handoff goes to the available worker with the fewest open
+assigned tickets, with ties going to the worker who has gone longest without
+an assignment. Leads see team workload, unassigned handoffs, and pending
+approvals. Lead approval authorizes the existing verified proposal. Staff
+ownership and availability persist in Postgres.
 
 ## 8. Prompt design principles
 

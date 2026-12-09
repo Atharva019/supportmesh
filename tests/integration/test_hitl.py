@@ -105,6 +105,48 @@ async def clean_seeded_db() -> AsyncIterator[None]:
 
 
 @pytest.mark.asyncio
+async def test_model_setup_failure_reaches_staff_on_the_same_ticket(clean_seeded_db: None) -> None:
+    settings = _make_settings()
+    settings.llm_provider = "unavailable"
+    settings.llm_model = "broken-model"
+    settings.customer_access_keys = {"C-1001": SecretStr("customer-fixture-key")}
+    settings.staff_access_keys = {"worker": SecretStr("worker-fixture-key")}
+    app = create_app(settings=settings)
+    customer = {"X-Customer-Key": "customer-fixture-key"}
+    worker = {"X-Staff-Token": "worker-fixture-key"}
+
+    async with (
+        app.router.lifespan_context(app),
+        AsyncClient(
+            transport=ASGITransport(app=app, raise_app_exceptions=False), base_url="http://test"
+        ) as client,
+    ):
+        response = await client.post(
+            "/v1/customer/tickets", headers=customer, json={"message": "Where is my order?"}
+        )
+        assert response.status_code == 202
+        ticket_id = response.json()["ticket_id"]
+        path = f"/v1/customer/tickets/{ticket_id}"
+        ticket = (await client.get(path, headers=customer)).json()
+        assert ticket["status"] == "failed"
+
+        response = await client.post(
+            f"{path}/conversation",
+            headers=customer,
+            json={
+                "message": "The order number is O-5001.",
+                "reply_to": ticket["conversation"]["reply_to"],
+            },
+        )
+        assert response.status_code == 202
+        queue = (await client.get("/v1/staff/tickets", headers=worker)).json()["tickets"]
+        assert [entry["ticket_id"] for entry in queue] == [ticket_id]
+        detail = (await client.get(f"/v1/staff/tickets/{ticket_id}", headers=worker)).json()
+        assert detail["conversation"]["messages"][-1]["text"] == "The order number is O-5001."
+        assert any(record["event"] == "ticket_failed" for record in detail["records"])
+
+
+@pytest.mark.asyncio
 async def test_customer_follow_up_continues_ticket_and_preserves_approval(
     clean_seeded_db: None,
 ) -> None:
@@ -974,3 +1016,68 @@ async def test_two_approved_tickets_cannot_refund_same_remaining_balance(
             assert list(amounts) == [640_000]
     finally:
         await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_named_staff_balance_handoffs_and_lead_permissions(clean_seeded_db: None) -> None:
+    settings = _make_settings()
+    settings.staff_access_keys = {
+        "worker-a": SecretStr("worker-a-key"),
+        "worker-b": SecretStr("worker-b-key"),
+    }
+    settings.lead_access_keys = {"lead": SecretStr("lead-key")}
+    app = create_app(settings=settings)
+    api = {"X-API-Key": "test-api-key-1"}
+    worker_a = {"X-Staff-Token": "worker-a-key"}
+    worker_b = {"X-Staff-Token": "worker-b-key"}
+    lead = {"X-Staff-Token": "lead-key"}
+    queue = "/v1/staff/tickets"
+    async with (
+        app.router.lifespan_context(app),
+        AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client,
+    ):
+
+        async def handoff() -> str:
+            result = await client.post(
+                "/v1/tickets",
+                headers=api,
+                json={"customer_id": "C-1001", "message": "My ShopNest account was taken over."},
+            )
+            assert result.status_code == 202
+            return result.json()["ticket_id"]
+
+        for worker in (worker_a, worker_b):
+            response = await client.put(
+                "/v1/staff/availability", headers=worker, json={"available": True}
+            )
+            assert response.status_code == 200
+        ids = await asyncio.gather(*(handoff() for _ in range(4)))
+        a = (await client.get(queue, headers=worker_a)).json()["tickets"]
+        b = (await client.get(queue, headers=worker_b)).json()["tickets"]
+        assert len(a) == len(b) == 2
+        assert {row["ticket_id"] for row in a + b} == set(ids)
+        ticket = a[0]["ticket_id"]
+        assert (await client.get(f"{queue}/{ticket}", headers=worker_b)).status_code == 404
+        assert (
+            await client.post(
+                f"/v1/tickets/{ticket}/approval", headers=worker_a, json={"decision": "approve"}
+            )
+        ).status_code == 403
+        assert (
+            await client.put(
+                f"{queue}/{ticket}/assignment", headers=lead, json={"assignee_id": "worker-b"}
+            )
+        ).status_code == 200
+        assert (await client.get(f"{queue}/{ticket}", headers=worker_a)).status_code == 404
+        assert (await client.get(f"{queue}/{ticket}", headers=worker_b)).status_code == 200
+        for worker in (worker_a, worker_b):
+            response = await client.put(
+                "/v1/staff/availability", headers=worker, json={"available": False}
+            )
+            assert response.status_code == 200
+        unassigned = await handoff()
+        assert (await client.get(f"{queue}/{unassigned}", headers=lead)).json()[
+            "assignee_id"
+        ] is None
+        dashboard = (await client.get("/v1/staff/dashboard", headers=lead)).json()
+        assert dashboard["unassigned"] == 1

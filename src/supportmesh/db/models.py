@@ -8,6 +8,7 @@ from pgvector.sqlalchemy import Vector
 from sqlalchemy import (
     ARRAY,
     JSON,
+    Boolean,
     Date,
     DateTime,
     ForeignKey,
@@ -15,6 +16,7 @@ from sqlalchemy import (
     String,
     Text,
     func,
+    true,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
@@ -161,6 +163,16 @@ class ActionReceipt(Base):
     executed: Mapped[list[dict[str, object]]] = mapped_column(JSON, nullable=False)
 
 
+class StaffMember(Base):
+    """Persistent queue availability and assignment history for a configured worker."""
+
+    __tablename__ = "staff_members"
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    available: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=true())
+    last_assigned_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
 class Ticket(Base):
     """Customer support ticket."""
 
@@ -169,6 +181,9 @@ class Ticket(Base):
     id: Mapped[str] = mapped_column(String(64), primary_key=True)
     customer_id: Mapped[str] = mapped_column(
         String(64), ForeignKey("customers.id"), nullable=False, index=True
+    )
+    assignee_id: Mapped[str | None] = mapped_column(
+        String(64), ForeignKey("staff_members.id"), index=True
     )
     message: Mapped[str] = mapped_column(Text, nullable=False)
     status: Mapped[str] = mapped_column(

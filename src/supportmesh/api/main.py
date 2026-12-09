@@ -4,9 +4,12 @@ from __future__ import annotations
 
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from pathlib import Path
 from typing import Any
 
 from fastapi import FastAPI
+from fastapi.responses import RedirectResponse
+from fastapi.staticfiles import StaticFiles
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from supportmesh.api.deps import SlidingWindowRateLimiter
@@ -70,6 +73,16 @@ def create_app(
     )
     application.include_router(router, prefix="/v1")
     application.include_router(workspace_router, prefix="/v1")
+
+    @application.get("/", include_in_schema=False)
+    async def workspace_home() -> RedirectResponse:
+        return RedirectResponse("/workspace/")
+
+    application.mount(
+        "/workspace",
+        StaticFiles(directory=Path(__file__).with_name("workspace"), html=True),
+        name="workspace",
+    )
     return application
 
 

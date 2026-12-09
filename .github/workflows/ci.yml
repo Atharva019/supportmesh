@@ -31,9 +31,9 @@ jobs:
     env:
       APP_ENV: ci
       DATABASE_URL: postgresql+psycopg://supportmesh:supportmesh@localhost:5432/supportmesh
-      LLM_PROVIDER: ollama
+      LLM_PROVIDER: fake
       LLM_MODEL: fake
-      EMBEDDING_PROVIDER: ollama
+      EMBEDDING_PROVIDER: fake
       EMBEDDING_MODEL: fake
       API_KEYS: test-key
       APPROVER_TOKEN: test-approver
@@ -61,8 +61,38 @@ jobs:
       - name: Pyright type check
         run: uv run pyright
 
+      - name: Run Alembic migrations
+        run: uv run alembic upgrade head
+
       - name: Run tests
         run: uv run pytest -q
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Test the frontend in Chrome
+        env:
+          CUSTOMER_ACCESS_KEYS: '{"C-1001":"workspace-fixture-customer","C-1002":"workspace-fixture-second"}'
+          STAFF_ACCESS_KEYS: '{"qa-worker":"workspace-fixture-worker"}'
+          LEAD_ACCESS_KEYS: '{"qa-lead":"workspace-fixture-lead"}'
+        run: |
+          uv run python -m supportmesh.seed
+          uv run python - <<'PY'
+          import os
+          from pathlib import Path
+
+          import psycopg
+
+          dsn = os.environ["DATABASE_URL"].replace("postgresql+psycopg://", "postgresql://", 1)
+          with psycopg.connect(dsn) as conn:
+              conn.execute(Path("tests/browser/fixtures.sql").read_text())
+          PY
+          uv run uvicorn supportmesh.api.main:app --host 127.0.0.1 --port 18083 &
+          workspace_api_pid=$!
+          trap 'kill "$workspace_api_pid" 2>/dev/null || true' EXIT
+          curl --fail --silent --show-error --retry 12 --retry-connrefused http://127.0.0.1:18083/v1/ready
+          node tests/browser/workspace.mjs
 
       - name: Audit locked dependencies
         run: uvx pip-audit --path .venv/lib/python3.12/site-packages
@@ -71,9 +101,6 @@ jobs:
         uses: gitleaks/gitleaks-action@v3
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Run Alembic migrations
-        run: uv run alembic upgrade head
 
       - name: Build runtime image
         run: docker build --file docker/Dockerfile --tag supportmesh:ci .

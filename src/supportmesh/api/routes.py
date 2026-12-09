@@ -43,6 +43,7 @@ from supportmesh.kb.embeddings import get_embedder
 from supportmesh.llm import get_chat_model
 from supportmesh.observability import get_logger, record_ticket_event, to_json_safe
 from supportmesh.redact import redact_payload
+from supportmesh.staff_queue import assign_handoff
 from supportmesh.state import OrderClarification
 
 logger = get_logger(__name__)
@@ -177,13 +178,6 @@ async def _process_ticket_in_background(
         ticket.status = "processing"
         await session.commit()
 
-        graph = _build_api_graph(
-            session,
-            settings=settings,
-            checkpointer=checkpointer,
-            trace_session_maker=session_maker,
-            llm_overrides=llm_overrides,
-        )
         config = {
             "configurable": {"thread_id": ticket_id},
             "recursion_limit": settings.graph_recursion_limit,
@@ -197,6 +191,13 @@ async def _process_ticket_in_background(
 
         initial_state["clarification"] = clarification
         try:
+            graph = _build_api_graph(
+                session,
+                settings=settings,
+                checkpointer=checkpointer,
+                trace_session_maker=session_maker,
+                llm_overrides=llm_overrides,
+            )
             result = await graph.ainvoke(initial_state, config=config)
         except GraphRecursionError as exc:
             await session.rollback()
@@ -215,10 +216,14 @@ async def _process_ticket_in_background(
                 event="recursion_limit_exceeded",
                 payload={"error": str(exc)},
             )
+            await assign_handoff(session, ticket, settings)
             await session.commit()
             return
         except Exception as exc:
-            logger.exception("Background ticket processing failed", extra={"ticket_id": ticket_id})
+            logger.error(
+                "Background ticket processing failed",
+                extra={"ticket_id": ticket_id, "error_type": type(exc).__name__},
+            )
             await session.rollback()
             ticket = (
                 await session.execute(select(Ticket).where(Ticket.id == ticket_id))
@@ -232,6 +237,7 @@ async def _process_ticket_in_background(
                 event="ticket_failed",
                 payload={"error": type(exc).__name__},
             )
+            await assign_handoff(session, ticket, settings)
             await session.commit()
             return
 
@@ -283,6 +289,7 @@ async def _process_ticket_in_background(
                     },
                 )
 
+        await assign_handoff(session, ticket, settings)
         await session.commit()
 
 
@@ -564,7 +571,7 @@ async def approve_ticket(
     ticket_id: str,
     body: ApprovalRequest,
     request: Request,
-    _approver: ApproverDep,
+    approver: ApproverDep,
     settings: AppSettings,
     session: DbSession,
     session_maker: DbSessionMaker,
@@ -609,7 +616,11 @@ async def approve_ticket(
         ticket_id=ticket_id,
         node="human_approval",
         event="approval_decision",
-        payload={"decision": normalized_decision, "note": body.note or ""},
+        payload={
+            "decision": normalized_decision,
+            "note": body.note or "",
+            **({"actor": approver} if "X-Staff-Token" in request.headers else {}),
+        },
     )
     attempt = await session.begin_nested()
     ticket.status = "processing"
@@ -662,6 +673,7 @@ async def approve_ticket(
                 "error": str(exc) if isinstance(exc, ExecutionDenied) else type(exc).__name__
             },
         )
+        await assign_handoff(session, ticket, settings)
         await session.commit()
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
@@ -687,6 +699,7 @@ async def approve_ticket(
             "message": ticket.final_reply,
         },
     )
+    await assign_handoff(session, ticket, settings)
     await session.commit()
 
     return ApprovalResponse(
