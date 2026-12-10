@@ -6,9 +6,7 @@ services:
     region: oregon
     dockerfilePath: ./docker/Dockerfile
     dockerContext: .
-    dockerCommand: >-
-      /bin/sh -c 'alembic upgrade head &&
-      exec uvicorn supportmesh.api.main:app --host 0.0.0.0 --port 10000'
+    dockerCommand: /bin/sh /app/render-start.sh
     healthCheckPath: /v1/health
     envVars:
       - key: APP_ENV

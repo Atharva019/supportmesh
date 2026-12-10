@@ -17,6 +17,7 @@ COPY --chown=supportmesh:supportmesh src ./src
 COPY --chown=supportmesh:supportmesh data ./data
 COPY --chown=supportmesh:supportmesh migrations ./migrations
 COPY --chown=supportmesh:supportmesh alembic.ini ./alembic.ini
+COPY --chown=supportmesh:supportmesh docker/render-start.sh ./render-start.sh
 USER supportmesh
 EXPOSE 8000
 CMD ["uvicorn", "supportmesh.api.main:app", "--host", "0.0.0.0", "--port", "8000"]
