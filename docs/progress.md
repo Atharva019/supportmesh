@@ -7,6 +7,7 @@
 - **Current phase:** 6 (in progress)
 - **Last updated:** 2026-12-10
 - **Hosted demo:** [SupportMesh on Vercel](https://supportmesh-one.vercel.app/) uses the free Render API and isolated Neon demo database. Hosted model qualification is pending.
+- **Hosted agent setup:** [Agent setup](https://supportmesh-one.vercel.app/setup) is live and verified.
 
 ## Recent work
 
@@ -39,8 +40,6 @@
 ## Next action
 
 Repeat the matched live Qwen suite to check transaction stability, particularly the delivery-credit critic deadline, before enabling the revised write workflows in a deployment. Configure Neon and Render for the hosted sandbox smoke test and verify customer and staff sign-in against that deployment. After separate approval of the hosted model and spend cap, benchmark the staging scenarios in [the deployment runbook](deploy.md#hosted-model-staging-gate) before setting production rollout targets.
-
-Deploy the draft setup to the existing demo after its additive migration and verify signup, resources, sample lookups, and rate limiting.
 
 ## Phase checklist
 
@@ -93,6 +92,7 @@ Deploy the draft setup to the existing demo after its additive migration and ver
 
 ### Phase 6: Console, hardening, deploy
 - [x] Homepage and private agent setup with Q&A resources, sample lookups, and a rate-limited preview verified locally
+- [x] Hosted sign-up, FAQ evidence, both sample lookups, and rate-limit recovery verified in Chrome
 - [x] Customer portal with scoped ticket history and IT support workspace with shared queue, approval decisions, and same-ticket handoff
 - [x] Non-root runtime image serving the browser workspace and API, Compose services, health check, Render Blueprint, and deploy hook
 - [x] README pitch, architecture, results, quickstart and limitations sections
@@ -233,3 +233,8 @@ Append one entry per session.
 - **Done:** Added the SupportMesh homepage and a private draft workflow inspired by [Lyro setup](https://help.tidio.com/articles/lyro-a-quick-setup/) and [Lyro Playground](https://help.tidio.com/articles/test-lyro/). Workspace keys reopen saved agent settings, Q&As, and read-only sample lookups. Preview replies show knowledge and tools used. The default test limit is five per workspace per minute.
 - **Tests / checks run and result:** All 110 tests passed with disposable Postgres, along with Ruff, Pyright and JavaScript syntax checks. Chrome verified desktop and 390 px layout, signup, sign-in, draft persistence, replies and evidence, HTTP 429, and the existing customer/worker/lead flows. Local Ollama 0.32.1 with `qwen3.5:9b` answered the saved FAQ and sample shipment test through the API. The new migration preserved an existing customer row, and the wheel included the new pages, assets, and prompt. Preview uses the [ChatOllama integration](https://docs.langchain.com/oss/python/integrations/chat/ollama) in `langchain-ollama` 1.2.0 and LangChain 1.5.2.
 - **Next action:** Verify onboarding on Vercel and Render during the next hosted rollout after the additive database migration.
+
+### 2026-12-10 / Phase 6 hosted agent setup release
+- **Done:** Pushed the homepage and onboarding in `7629a4e` and the Render startup fix in `e3059e8` on `codex/support-workspaces`. Render applied the additive draft migration through the container startup script before Vercel promoted the new pages to the public demo.
+- **Tests / checks run and result:** The scoped revision passed all 105 Python tests, Ruff and Pyright. The Docker image ran as UID 999 and passed the local Chrome smoke. On the public demo, Chrome verified sign-up, key sign-in, saved FAQ evidence, order lookup, shipment tracking, the 390 px layout, and five HTTP 200 responses followed by HTTP 429 with `Retry-After: 60`. The test control re-enabled after 60 seconds and the retry returned HTTP 200. The public readiness and legacy ShopNest chat URLs also passed.
+- **Next action:** Continue the Phase 6 model quality and recovery checks above.
