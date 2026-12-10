@@ -2,16 +2,18 @@
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
 
-from fastapi import FastAPI
-from fastapi.responses import RedirectResponse
+from fastapi import FastAPI, Response
+from fastapi.responses import FileResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
+from supportmesh.api.agent_setup import router as agent_setup_router
 from supportmesh.api.deps import SlidingWindowRateLimiter
 from supportmesh.api.routes import router
 from supportmesh.api.workspaces import router as workspace_router
@@ -21,6 +23,7 @@ from supportmesh.observability import get_logger, setup_logging
 
 setup_logging()
 logger = get_logger(__name__)
+_WEB = Path(__file__).with_name("workspace")
 
 
 def create_app(
@@ -53,6 +56,7 @@ def create_app(
         application.state.engine = engine
         application.state.session_maker = session_maker
         application.state.rate_limiter = SlidingWindowRateLimiter()
+        application.state.preview_slots = asyncio.Semaphore(2)
         application.state.llm_overrides = llm_overrides or {}
 
         async with open_postgres_pool_checkpointer(
@@ -73,14 +77,25 @@ def create_app(
     )
     application.include_router(router, prefix="/v1")
     application.include_router(workspace_router, prefix="/v1")
+    application.include_router(agent_setup_router, prefix="/v1")
 
     @application.get("/", include_in_schema=False)
-    async def workspace_home() -> RedirectResponse:
-        return RedirectResponse("/workspace/")
+    async def home(view: str = "") -> Response:
+        if view == "chat":
+            return RedirectResponse("/workspace/?view=chat")
+        return FileResponse(_WEB / "index.html")
+
+    @application.get("/setup", include_in_schema=False)
+    async def setup() -> FileResponse:
+        return FileResponse(_WEB / "setup.html")
+
+    @application.get("/workspace/", include_in_schema=False)
+    async def workspace_home() -> FileResponse:
+        return FileResponse(_WEB / "app.html")
 
     application.mount(
         "/workspace",
-        StaticFiles(directory=Path(__file__).with_name("workspace"), html=True),
+        StaticFiles(directory=_WEB),
         name="workspace",
     )
     return application

@@ -84,6 +84,64 @@ try {
   await cdp("Runtime.enable");
   await cdp("Emulation.setDeviceMetricsOverride", {width: 1440, height: 920, deviceScaleFactor: 1, mobile: false});
   await cdp("Page.navigate", {url: origin + "/"});
+  await until(() => document.querySelector("#hero-title"));
+  assert.equal(await run(() => document.querySelector("#how-it-works li:last-child h3").textContent), "Test a reply");
+  assert.equal(await run(() => document.querySelector("#about h2").textContent), "About SupportMesh");
+  await click(".hero-actions .primary");
+  await until(() => document.querySelector("#signup-form") && !document.querySelector("#access").hidden);
+  async function submitText(field, value, form) {
+    await run((selector, text, formSelector) => {
+      document.querySelector(selector).value = text;
+      document.querySelector(formSelector).requestSubmit();
+    }, field, value, form);
+  }
+  await submitText("#workspace-name", "Browser Preview", "#signup-form");
+  await until(() => document.querySelector("#new-key").value.startsWith("sm_"));
+  const workspaceKey = await run(() => document.querySelector("#new-key").value);
+  await click("#close-key");
+  await submitText("#agent-name", "Paper Trail Support", "#agent-form");
+  await until(() => location.hash === "#resources");
+  await click("#example-resource");
+  await click("#save-resource");
+  await until(() => document.querySelector("#resource-list li")?.innerText.includes("45 days"));
+  await click('[data-step="tools"]');
+  await click('[value="get_shipment_status"]');
+  await click('#tools-form [type="submit"]');
+  await until(() => location.hash === "#test");
+  await cdp("Page.reload");
+  await until(() => !document.querySelector("#test")?.hidden && document.querySelector("#test-examples button"));
+  await click("#test-examples button:first-child");
+  await click("#run-test");
+  await until(() => document.querySelector("#reply-text").innerText.includes("45 days"));
+  assert.equal(await run(() => document.querySelector("#reply-title").innerText), "Paper Trail Support");
+  assert.match(await run(() => document.querySelector("#test-evidence").innerText), /Knowledge.*return window/);
+  await click("#test-examples button:last-child");
+  await click("#run-test");
+  await until(() => document.querySelector("#reply-text").innerText.includes("in transit"));
+  assert.match(await run(() => document.querySelector("#test-evidence").innerText), /Shipment tracking/);
+  const testLimit = await run(() => Number(document.querySelector("#test-limit").textContent));
+  for (let attempt = 2; attempt <= testLimit; attempt++) {
+    await click("#run-test");
+    await until(() => !document.querySelector("#sign-out").disabled);
+  }
+  assert.match(await run(() => document.querySelector("#run-test").innerText), /^Retry in [1-9]\d*s$/);
+  assert.match(await run(() => document.querySelector("#notice").innerText), /Too many requests/);
+  await click("#sign-out");
+  await until(() => !document.querySelector("#signin-form").hidden && !document.querySelector("#access").hidden);
+  await submitText("#workspace-key", workspaceKey, "#signin-form");
+  await until(() => !document.querySelector("#studio").hidden);
+  assert.equal(await run(() => document.querySelector("#agent-name").value), "Paper Trail Support");
+  await cdp("Emulation.setDeviceMetricsOverride", {width: 390, height: 844, deviceScaleFactor: 1, mobile: true});
+  await cdp("Page.navigate", {url: origin + "/"});
+  await until(() => document.querySelector("#hero-title"));
+  assert(await run(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth));
+  await cdp("Page.navigate", {url: origin + "/setup#resources"});
+  await until(() => document.querySelector("#resource-list li"));
+  assert(await run(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth));
+  console.log("Landing and mobile setup, signup and key sign-in, draft persistence, evidence and test throttle passed.");
+
+  await cdp("Emulation.setDeviceMetricsOverride", {width: 1440, height: 920, deviceScaleFactor: 1, mobile: false});
+  await cdp("Page.navigate", {url: origin + "/workspace/"});
   await until(() => document.querySelector("#api-state")?.dataset.ready === "true");
   assert.equal(await run(() => location.pathname), "/workspace/");
   await signIn("#chat-access", "workspace-fixture-customer");

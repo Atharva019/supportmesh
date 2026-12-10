@@ -264,6 +264,7 @@ def _build_single_chat_model(
 
 def get_chat_model(
     *,
+    settings: Settings | None = None,
     provider: str | None = None,
     model: str | None = None,
     fallback_provider: str | None = None,
@@ -274,7 +275,7 @@ def get_chat_model(
     fake_responder: Callable[[list[BaseMessage], list[dict[str, Any]]], AIMessage] | None = None,
 ) -> BaseChatModel:
     """Construct a provider-agnostic ``BaseChatModel`` with optional fallback."""
-    settings = get_settings()
+    settings = settings or get_settings()
     chosen_provider = _normalize_provider(provider or settings.llm_provider)
     chosen_model = model or settings.llm_model
 

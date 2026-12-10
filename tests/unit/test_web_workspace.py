@@ -9,15 +9,23 @@ def test_workspace_serves_its_shell_and_assets() -> None:
     client = TestClient(create_app())
 
     home = client.get("/", follow_redirects=False)
-    assert home.status_code == 307
-    assert home.headers["location"] == "/workspace/"
+    assert home.status_code == 200
+    assert "How it works" in home.text
+    assert "About SupportMesh" in home.text
+    assert 'href="/setup"' in home.text
+    assert client.get("/setup").status_code == 200
+    assert client.get("/workspace/site.css").status_code == 200
+    assert client.get("/workspace/setup.js").status_code == 200
+    legacy_chat = client.get("/?view=chat", follow_redirects=False)
+    assert legacy_chat.status_code == 307
+    assert legacy_chat.headers["location"] == "/workspace/?view=chat"
 
-    shell = client.get(home.headers["location"])
+    shell = client.get("/workspace/")
     assert shell.status_code == 200
     assert "text/html" in shell.headers["content-type"]
     assert "Agent playground" in shell.text
     for asset in ("workspace.css", "workspace.js"):
-        assert f"./{asset}" in shell.text
+        assert f"/workspace/{asset}" in shell.text
         assert client.get(f"/workspace/{asset}").status_code == 200
 
     assert client.get("/workspace/missing").status_code == 404

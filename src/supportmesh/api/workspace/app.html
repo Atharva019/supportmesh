@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+  <title>SupportMesh Agent Workspace</title>
+  <link rel="stylesheet" href="/workspace/workspace.css">
+  <script type="module" src="/workspace/workspace.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <div class="shell">
+    <aside class="sidebar">
+      <a class="brand" href="#playground"><span class="mark" aria-hidden="true">✳</span>SupportMesh</a>
+      <nav aria-label="Agent workspace">
+        <a href="#overview" data-page="overview"><span aria-hidden="true">◫</span> Overview</a>
+        <a href="#playground" data-page="playground"><span aria-hidden="true">◈</span> Playground</a>
+        <a href="#conversations" data-page="conversations"><span aria-hidden="true">▤</span> Conversations</a>
+        <a href="/setup"><span aria-hidden="true">⊞</span> Set up an agent</a>
+      </nav>
+      <a class="customer-link" href="?view=chat">Open customer chat <span aria-hidden="true">↗</span></a>
+      <div class="environment"><i></i> ShopNest sandbox</div>
+    </aside>
+    <main id="main" tabindex="-1">
+      <header class="topbar">
+        <span>Agent workspace</span>
+        <div><span id="api-state" class="api-state" role="status">Checking API…</span>
+          <button id="staff-access" class="button quiet">Staff sign in</button></div>
+      </header>
+      <div class="content">
+        <section id="playground" class="page">
+          <div class="page-heading">
+            <div><h1>Agent playground</h1><p>Run a conversation as a ShopNest customer.</p></div>
+            <button id="new-test" class="button secondary">＋ New test</button>
+          </div>
+          <div class="playground-layout">
+            <section class="chat" aria-label="ShopNest chat">
+              <header class="chat-header">
+                <span class="mark" aria-hidden="true">✳</span>
+                <div><h2>ShopNest Support</h2><p>AI assistant</p></div>
+                <button id="chat-access" class="button">Connect</button>
+              </header>
+              <div id="transcript" class="transcript" role="log" aria-label="Conversation" tabindex="0">
+                <article class="message assistant"><span>ShopNest Support</span><p>Hi! How can I help with your order?</p></article>
+              </div>
+              <div id="chat-prompts" class="chat-prompts" aria-label="Common support requests" hidden></div>
+              <p id="chat-state" class="chat-state" role="status">Connect a sandbox customer to start.</p>
+              <form id="chat-form" class="composer">
+                <label class="sr-only" for="chat-input">Message</label>
+                <input id="chat-input" placeholder="Write a message…" maxlength="2000" required>
+                <button class="send" type="submit" aria-label="Send message" title="Send message">➜</button>
+              </form>
+            </section>
+            <div class="playground-side">
+              <section class="panel scenarios">
+                <h2>Try a scenario</h2>
+                <p>Add an example to the chat, then send it.</p>
+                <div class="scenario-grid">
+                  <button class="scenario" data-prompt="Where is my latest order?"><span aria-hidden="true">↗</span><strong>Track an order</strong><small>Look up a recent shipment</small></button>
+                  <button class="scenario" data-prompt="What is the return window for a standard order?"><span aria-hidden="true">↶</span><strong>Ask about returns</strong><small>Check ShopNest policy</small></button>
+                  <button class="scenario" data-prompt="My item arrived damaged. Can I get a refund?"><span aria-hidden="true">◇</span><strong>Report damage</strong><small>Start a refund conversation</small></button>
+                  <button class="scenario" data-prompt="Could I still cancel my most recent order?"><span aria-hidden="true">×</span><strong>Check cancellation</strong><small>Ask about an order in progress</small></button>
+                  <button class="scenario" data-prompt="My order is late. Can you check the delivery?"><span aria-hidden="true">◷</span><strong>Report a delay</strong><small>Ask about a late shipment</small></button>
+                </div>
+              </section>
+              <section class="panel session">
+                <h2>Test session</h2>
+                <p>Messages create tickets on the connected sandbox account.</p>
+                <label for="customer-history">Previous conversations</label>
+                <select id="customer-history" disabled><option value="">Connect to see conversations</option></select>
+                <button id="older-conversations" class="button quiet" hidden>Load older conversations</button>
+              </section>
+            </div>
+          </div>
+        </section>
+        <section id="overview" class="page" hidden>
+          <div class="page-heading"><div><h1>Overview</h1><p>Monitor service readiness and the support queue.</p></div>
+            <button id="refresh-overview" class="button secondary">Refresh</button></div>
+          <div id="overview-body" class="panel operation"></div>
+        </section>
+        <section id="conversations" class="page" hidden>
+          <div class="page-heading"><div><h1>Conversations</h1><p>Review customer threads, handoffs, and decisions.</p></div>
+            <button id="refresh-queue" class="button secondary" hidden>Refresh queue</button></div>
+          <div id="queue-gate" class="panel operation" hidden></div>
+          <div id="queue" class="queue" hidden>
+            <section class="panel queue-list" aria-label="Ticket queue">
+              <div class="queue-controls">
+                <label class="sr-only" for="queue-filter">Queue view</label>
+                <select id="queue-filter">
+                  <option value="attention">Needs attention</option>
+                  <option value="approvals">Pending approvals</option>
+                  <option value="escalated">Staff handoffs</option>
+                  <option value="unassigned">Unassigned handoffs</option>
+                  <option value="resolved">Resolved</option>
+                  <option value="all">All conversations</option>
+                </select>
+                <form id="ticket-search"><label class="sr-only" for="ticket-query">Ticket ID</label>
+                  <input id="ticket-query" placeholder="Find by ticket ID" maxlength="64"><button class="button secondary">Find</button>
+                </form>
+              </div>
+              <div id="ticket-list"></div>
+              <div class="pagination"><button id="previous-page" class="button quiet">Previous</button><button id="next-page" class="button quiet">Next</button></div>
+            </section>
+            <section id="ticket-detail" class="panel operation" aria-label="Ticket details">
+              <p>Select a ticket to open the conversation.</p>
+            </section>
+          </div>
+        </section>
+        <p id="workspace-error" class="error" role="alert" hidden></p>
+      </div>
+    </main>
+  </div>
+  <dialog id="access-dialog" aria-labelledby="access-title">
+    <form id="access-form">
+      <h2 id="access-title"></h2><p id="access-description"></p>
+      <label id="access-type-label" for="access-type" hidden>Credential type</label>
+      <select id="access-type" hidden><option value="X-Staff-Token">Worker or lead token</option><option value="X-Approver-Token">Legacy approver token</option></select>
+      <label for="access-secret">Access key</label>
+      <input id="access-secret" type="password" required autocomplete="off">
+      <p id="access-error" class="error" role="alert" hidden></p>
+      <div class="actions"><button id="cancel-access" type="button" class="button secondary">Cancel</button><button class="button primary">Connect</button></div>
+    </form>
+  </dialog>
+</body>
+</html>

@@ -5,10 +5,12 @@
 ## Current status
 
 - **Current phase:** 6 (in progress)
-- **Last updated:** 2026-12-09
-- **Production:** Hosted provider qualification and Render + Neon acceptance are pending.
+- **Last updated:** 2026-12-10
+- **Hosted demo:** [SupportMesh on Vercel](https://supportmesh-one.vercel.app/) uses the free Render API and isolated Neon demo database. Hosted model qualification is pending.
 
 ## Recent work
+
+- 2026-12-10: Initialized the Neon Free `supportmesh-demo` database with PostgreSQL 16, pgvector 0.8.7, Alembic head `b7e0a33fa416`, four fictional customers, and 12 orders. Deployed Render's free `supportmesh-api` Blueprint at revision `9a34a13` and promoted Vercel after checking the four-file frontend upload, same-origin `/v1` readiness, and uncached API responses. The public browser smoke verified login, order `O-5001` tracking, and customer isolation. A staff approval resumed ticket `T-fe7441326bc3`, showed its ₹6,400.00 refund reference in the original customer chat, and produced exactly one sandbox refund row for `O-5002`.
 
 - 2026-12-09: Replaced Streamlit with the FastAPI Agent Workspace and compact customer chat. Added scoped worker and lead access, transactional handoff assignment, and a Chrome smoke for tracking, history, approvals, and staff replies. The scoped revision passed 104 Python tests, Ruff, Pyright, and the desktop and mobile Chrome smoke against disposable Postgres. The approved refund produced one ledger entry and one action receipt. Hosted deployment is pending.
 
@@ -37,6 +39,8 @@
 ## Next action
 
 Repeat the matched live Qwen suite to check transaction stability, particularly the delivery-credit critic deadline, before enabling the revised write workflows in a deployment. Configure Neon and Render for the hosted sandbox smoke test and verify customer and staff sign-in against that deployment. After separate approval of the hosted model and spend cap, benchmark the staging scenarios in [the deployment runbook](deploy.md#hosted-model-staging-gate) before setting production rollout targets.
+
+Deploy the draft setup to the existing demo after its additive migration and verify signup, resources, sample lookups, and rate limiting.
 
 ## Phase checklist
 
@@ -88,6 +92,7 @@ Repeat the matched live Qwen suite to check transaction stability, particularly 
 - [x] README results table filled with run links
 
 ### Phase 6: Console, hardening, deploy
+- [x] Homepage and private agent setup with Q&A resources, sample lookups, and a rate-limited preview verified locally
 - [x] Customer portal with scoped ticket history and IT support workspace with shared queue, approval decisions, and same-ticket handoff
 - [x] Non-root runtime image serving the browser workspace and API, Compose services, health check, Render Blueprint, and deploy hook
 - [x] README pitch, architecture, results, quickstart and limitations sections
@@ -223,3 +228,8 @@ Append one entry per session.
 - **Tests / checks run and result:** Ruff lint passed; Ruff format check passed (80 files); Pyright reported 0 errors; redaction + metrics unit tests passed (9). Local API health and Streamlit returned HTTP 200. A real-model run with the default 30-second node budget and smaller-model trials exposed resolver/grounding failures that escalated without executing writes. The complete unit suite did not finish in this environment; the HITL integration fixture was not run because it deletes/reseeds the configured local ticket database. `git diff --check` passed.
 - **Open questions for the human:** None for the local run. The hosted demo still needs Neon/Render configuration and a hosted smoke test.
 - **Next action:** Provision the free services, enable pgvector, run migration and seed from a trusted local machine, configure secrets, then deploy and smoke test.
+
+### 2026-12-10 / Phase 6 agent setup
+- **Done:** Added the SupportMesh homepage and a private draft workflow inspired by [Lyro setup](https://help.tidio.com/articles/lyro-a-quick-setup/) and [Lyro Playground](https://help.tidio.com/articles/test-lyro/). Workspace keys reopen saved agent settings, Q&As, and read-only sample lookups. Preview replies show knowledge and tools used. The default test limit is five per workspace per minute.
+- **Tests / checks run and result:** All 110 tests passed with disposable Postgres, along with Ruff, Pyright and JavaScript syntax checks. Chrome verified desktop and 390 px layout, signup, sign-in, draft persistence, replies and evidence, HTTP 429, and the existing customer/worker/lead flows. Local Ollama 0.32.1 with `qwen3.5:9b` answered the saved FAQ and sample shipment test through the API. The new migration preserved an existing customer row, and the wheel included the new pages, assets, and prompt. Preview uses the [ChatOllama integration](https://docs.langchain.com/oss/python/integrations/chat/ollama) in `langchain-ollama` 1.2.0 and LangChain 1.5.2.
+- **Next action:** Verify onboarding on Vercel and Render during the next hosted rollout after the additive database migration.

@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+  <title>Set up your agent — SupportMesh</title>
+  <link rel="stylesheet" href="/workspace/site.css">
+  <script type="module" src="/workspace/setup.js"></script>
+</head>
+<body class="setup">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="site-header wrap">
+    <a class="wordmark" href="/"><span class="brand-icon" aria-hidden="true">✳</span> SupportMesh</a>
+    <nav aria-label="Main navigation">
+      <a href="/workspace/">ShopNest workspace</a>
+      <button id="sign-out" class="button secondary" type="button" hidden>Sign out</button>
+    </nav>
+  </header>
+  <main id="main" class="wrap setup-main">
+    <section id="access" class="access-card" hidden>
+      <h1 id="access-title">Create a workspace</h1>
+      <p id="access-copy">Set up and test your own support agent with fictional data.</p>
+      <form id="signup-form">
+        <label for="workspace-name">Workspace name</label>
+        <input id="workspace-name" maxlength="80" placeholder="e.g. Acme Support" required>
+        <button class="button primary" type="submit">Create workspace</button>
+      </form>
+      <form id="signin-form" hidden>
+        <label for="workspace-key">Workspace key</label>
+        <input id="workspace-key" type="password" autocomplete="current-password" maxlength="46" required>
+        <button class="button primary" type="submit">Sign in</button>
+      </form>
+      <a id="access-switch" class="text-link" href="#sign-in">Already have a workspace key? Sign in</a>
+    </section>
+    <section id="studio" hidden>
+      <header class="studio-heading">
+        <div><p id="studio-name"></p><h1>Set up your agent</h1></div>
+        <span class="draft-label"><span class="status-dot" aria-hidden="true"></span> Private draft</span>
+      </header>
+      <section id="key-panel" class="key-panel" aria-labelledby="key-title" hidden>
+        <h2 id="key-title">Save your workspace key</h2>
+        <p>Use this key to sign in again. Save it somewhere private before closing this panel.</p>
+        <div class="key-actions"><label class="sr-only" for="new-key">New workspace key</label><input id="new-key" readonly>
+          <button id="copy-key" type="button" class="button secondary">Copy key</button>
+          <button id="close-key" type="button" class="button secondary">Done</button>
+        </div>
+      </section>
+      <div class="studio-grid">
+        <nav class="step-nav" aria-label="Agent setup steps">
+          <a href="#agent" data-step="agent"><span class="step-number">1</span> Agent setup</a>
+          <a href="#resources" data-step="resources"><span class="step-number">2</span> Knowledge resources</a>
+          <a href="#tools" data-step="tools"><span class="step-number">3</span> Tools</a>
+          <a href="#test" data-step="test"><span class="step-number">4</span> Test agent</a>
+        </nav>
+        <div class="step-content">
+          <p id="notice" class="notice" role="status" hidden></p>
+          <button id="reload-draft" class="button secondary" type="button" hidden>Reload saved draft</button>
+          <section id="agent" class="setup-step" hidden aria-labelledby="agent-title">
+            <h2 id="agent-title">Agent setup</h2><p>Choose the name and tone your assistant uses in local model tests.</p>
+            <form id="agent-form">
+              <label for="agent-name">Agent name</label><input id="agent-name" maxlength="80" required>
+              <label for="agent-tone">Tone of voice</label>
+              <select id="agent-tone"><option value="friendly">Friendly</option><option value="direct">Direct</option><option value="formal">Formal</option></select>
+              <button class="button primary" type="submit">Save and continue <span aria-hidden="true">↗</span></button>
+            </form>
+          </section>
+          <section id="resources" class="setup-step" hidden aria-labelledby="resources-title">
+            <h2 id="resources-title">Knowledge resources</h2><p>Add up to 12 FAQs or policy answers. Use fictional examples and leave out customer information.</p>
+            <form id="resource-form">
+              <label for="resource-question">Question</label><input id="resource-question" maxlength="180" placeholder="What is your return window?" required>
+              <label for="resource-answer">Answer</label><textarea id="resource-answer" maxlength="1200" rows="3" placeholder="Returns are accepted within 45 days of delivery." required></textarea>
+              <div class="form-actions"><button id="save-resource" class="button primary" type="submit">Add resource</button>
+                <button id="cancel-edit" class="button secondary" type="button" hidden>Cancel edit</button>
+                <button id="example-resource" class="button secondary" type="button">Use example</button></div>
+            </form>
+            <ul id="resource-list" class="resource-list"></ul>
+            <a class="text-link" href="#tools">Continue to tools <span aria-hidden="true">↗</span></a>
+          </section>
+          <section id="tools" class="setup-step" hidden aria-labelledby="tools-title">
+            <h2 id="tools-title">Tools</h2><p>Choose which read-only lookups can run against the sample order DEMO-1001.</p>
+            <form id="tools-form">
+              <label class="tool-option"><input type="checkbox" name="tool" value="lookup_order"><span><strong>Order lookup</strong><small>Read the sample order’s items and status.</small></span></label>
+              <label class="tool-option"><input type="checkbox" name="tool" value="get_shipment_status"><span><strong>Shipment tracking</strong><small>Read the sample carrier and tracking status.</small></span></label>
+              <button class="button primary" type="submit">Save and continue <span aria-hidden="true">↗</span></button>
+            </form>
+          </section>
+          <section id="test" class="setup-step" hidden aria-labelledby="test-title">
+            <h2 id="test-title">Test agent</h2><p>Ask one question at a time using your saved resources and tools. Each workspace gets <span id="test-limit"></span> tests per minute.</p>
+            <p id="need-resource" class="notice" hidden>Add a <a class="text-link" href="#resources">knowledge resource</a> to start testing.</p>
+            <form id="test-form">
+              <label for="test-question">Customer question</label><textarea id="test-question" rows="2" maxlength="600" placeholder="Ask about a policy or the sample order…" required></textarea>
+              <div id="test-examples" class="form-actions"></div>
+              <button id="run-test" class="button primary" type="submit">Run test</button>
+            </form>
+            <div id="test-result" class="test-result" role="status" hidden>
+              <div class="result-heading"><h3 id="reply-title"></h3><span id="test-mode"></span></div>
+              <p id="reply-text"></p>
+              <h4>Evidence used</h4><ul id="test-evidence"></ul>
+            </div>
+          </section>
+        </div>
+      </div>
+    </section>
+    <p id="access-status" class="notice" role="status">Opening agent setup…</p>
+  </main>
+</body>
+</html>

@@ -37,6 +37,7 @@ All variables are read in `src/supportmesh/config.py`. Keep `.env.example` in sy
 | `GRAPH_RECURSION_LIMIT` | `25` | no | |
 | `GRAPH_NODE_TIMEOUT_SECONDS` | `60` | no | Wall-clock deadline per graph node |
 | `RATE_LIMIT_PER_MIN` | `20` | no | Per API key |
+| `AGENT_TEST_RATE_PER_MIN` | `5` | no | Preview requests per workspace per minute (1–30) |
 | `DAILY_TICKET_CAP` | `200` | demo | Cost guard |
 
 ## 3. Local development
@@ -54,7 +55,8 @@ Before starting the API, configure `CUSTOMER_ACCESS_KEYS`, `STAFF_ACCESS_KEYS`,
 and `LEAD_ACCESS_KEYS` with distinct random keys. Use unique role IDs of at
 most 64 characters. Workers start available and can pause new assignments from
 their workspace. Leads can see and assign existing unassigned handoffs. Apply
-Alembic revision `b7e0a33fa416` before starting the updated API.
+`alembic upgrade head` before starting the updated API. Revision `d241ffbd62c0` adds
+private agent drafts.
 
 The staff workspace sends named credentials using `X-Staff-Token`. With both
 named role maps empty, use the legacy staff sign-in option and `APPROVER_TOKEN`
@@ -64,7 +66,7 @@ for the single-user sandbox. Reserve `API_KEYS` for trusted API clients.
 CUSTOMER_ACCESS_KEYS='{"C-1001":"replace-with-random-key-one","C-1002":"replace-with-random-key-two"}'
 ```
 
-Open the [Agent Workspace](http://127.0.0.1:8000/). **Staff sign in** gives workers
+Open the [ShopNest workspace](http://127.0.0.1:8000/workspace/). **Staff sign in** gives workers
 and leads access to the **Conversations** queue according to their role.
 **Needs attention** lists pending approvals and handoffs. **All conversations**
 and the ticket ID search include prior decisions and execution records.
@@ -75,6 +77,20 @@ connected sandbox account's history. The browser keeps credentials in memory
 until sign-out or reload. The same FastAPI service handles the API and both
 browser views. From a previous Compose setup, stop the obsolete UI containers
 with `docker compose up --build -d --remove-orphans api`.
+
+### Agent setup preview
+
+The homepage at `/` links to `/setup`. Sign-up creates a Postgres-backed
+draft and issues its workspace key once. Save the key to reopen the workspace
+in another browser session. Use fictional Q&A resources and sample order
+`DEMO-1001`. Draft tests are single-turn and use read-only sample lookups.
+They run with local Ollama when configured as the primary provider and use an
+offline preview in other profiles. Preview mode appears beside each reply.
+
+The API enforces per-workspace test limits, 30 tests per minute across
+workspaces, and at most two concurrent tests. Sign-up has its own limit of
+10 per minute. The limits are per API process, so use one worker for the demo.
+Rate-limited responses include HTTP 429 and `Retry-After`.
 
 ## 4. Docker image
 
@@ -100,10 +116,17 @@ with `docker compose up --build -d --remove-orphans api`.
 
 `.github/workflows/deploy.yml` calls a single Render deploy hook after eligible CI runs or when dispatched manually on `main`. Render builds the image from the repo.
 
-## 6. Hosted demo setup on Render + Neon
+## 6. Hosted demo setup on Vercel, Render, and Neon
 
-The public portfolio deployment uses fictional ShopNest data and the fake model.
-Review current plan limits before provisioning. [Render free services](https://render.com/docs/free) · [Neon pricing](https://neon.com/pricing)
+Vercel hosts the browser workspace. The FastAPI service runs on Render with Neon
+Postgres. The public portfolio deployment uses fictional ShopNest data and the fake model.
+Set up real Gemini and Groq credentials for the separate staging benchmark in
+[the next section](#hosted-model-staging-gate). Review current plan limits before
+provisioning. [Render free services](https://render.com/docs/free) · [Neon pricing](https://neon.com/pricing)
+
+The live demo has a [customer chat](https://supportmesh-one.vercel.app/?view=chat)
+and [staff workspace](https://supportmesh-one.vercel.app/). The Render service
+stores the demo access keys and connects to the `supportmesh-demo` Neon project.
 
 ### 1. Prepare the Neon database
 
@@ -143,6 +166,11 @@ uv sync --locked
 
 ### 2. Configure the Render service
 
+The free demo runs `alembic upgrade head` before starting Uvicorn through the
+Blueprint's Docker command. For an existing Blueprint-managed service, sync the
+Blueprint so Render picks up the command. Only deploy additive migrations to the
+demo through this process.
+
 Create a Blueprint from [`render.yaml`](../render.yaml) on the release branch.
 The Blueprint creates `supportmesh-api`. Render asks for
 the initial `sync: false` values. For existing services or keys absent from the
@@ -165,10 +193,6 @@ API key, staff and lead keys, and deploy hook private. Leave the Blueprint's
 `APP_ENV=demo`, fake model and embeddings, `DAILY_TICKET_CAP=50`,
 and `LANGSMITH_TRACING=false` in place.
 
-Share the Render service URL with reviewers, appending `/workspace/?view=chat`
-to open the compact customer chat directly. For staff, open the service URL
-and sign in using a configured worker or lead key.
-
 If an earlier Blueprint created `supportmesh-console`, verify the workspace on
 `supportmesh-api` after syncing the updated Blueprint. Render retains the old
 service until an operator retires it. [Render Blueprint resource removal](https://render.com/docs/infrastructure-as-code#deleting-resources)
@@ -177,9 +201,32 @@ service until an operator retires it. [Render Blueprint resource removal](https:
 
 In the Render API service's settings, copy its **Deploy Hook** URL. Add it in
 GitHub under **Settings → Secrets and variables → Actions → New repository
-secret** as `RENDER_DEPLOY_HOOK_URL`. This workflow deploys the API and workspace together.
+secret** as `RENDER_DEPLOY_HOOK_URL`. This workflow deploys the Render service.
 The hook is optional for a manual launch from the Render dashboard.
 [Render deploy hooks](https://render.com/docs/deploy-hooks)
+
+### 4. Deploy the browser workspace on Vercel
+
+1. Copy the public HTTPS service URL from Render. Verify `/v1/health` and
+   `/v1/ready` return HTTP 200 there. Use the origin without `/v1`.
+2. In the Vercel project's **Settings → Environment Variables**, set
+   `RENDER_API_ORIGIN` to that URL for Preview and Production. Enter the Neon
+   URL and application credentials under **Environment** on the Render service.
+3. Link the repository directory to the project with `vercel link`. Export the
+   public Render origin in the same terminal before deploying so the CLI can
+   evaluate the [Vercel configuration](../vercel.ts) locally. The configuration
+   publishes the workspace files and forwards `/v1` requests to Render without
+   caching them. Verify the returned deployment URL with the smoke test below
+   before promoting it. [Vercel CLI](https://vercel.com/docs/cli/deploy) · [External rewrites](https://vercel.com/docs/routing/rewrites)
+
+   ```bash
+   export RENDER_API_ORIGIN=https://your-render-service.onrender.com
+   vercel deploy --build-env "RENDER_API_ORIGIN=$RENDER_API_ORIGIN"
+   ```
+
+4. Share the deployed Vercel URL with reviewers. Open `/setup` for agent drafts
+   or `/workspace?view=chat` for the compact customer chat. Staff sign in at
+   `/workspace` using their configured worker or lead key.
 
 ### Hosted model staging gate
 
@@ -247,28 +294,36 @@ the verified proposal and recheck eligibility under database locks.
 
 ## 8. Post-deploy smoke test
 
-Substitute the actual Render service URL. The requests should return HTTP 200
-after redirects.
+Substitute the deployed Vercel URL for `WEB_URL` and the live Render service's
+URL for `API_URL`. All requests should return HTTP 200 after redirects. For a
+Vercel-protected preview, use `vercel curl` with `--deployment "$WEB_URL"`.
 
 ```bash
 API_URL=https://supportmesh-api.onrender.com
+WEB_URL=https://supportmesh-one.vercel.app
 curl --fail --silent --show-error "$API_URL/v1/health"
 curl --fail --silent --show-error "$API_URL/v1/ready"
-curl --fail --silent --show-error --location --output /dev/null "$API_URL/"
+curl --fail --silent --show-error "$WEB_URL/v1/ready"
+curl --fail --silent --show-error --location --output /dev/null "$WEB_URL/setup"
+curl --fail --silent --show-error --location --output /dev/null "$WEB_URL/?view=chat"
 ```
 
-1. Open `/workspace/?view=chat` and sign in with a configured fictional customer
+1. Open `/?view=chat` on Vercel and sign in with a configured fictional customer
    key. Start a chat, select **Track an order**, and ask about order `O-5001`
    as `C-1001`. Confirm the delivered status and tracking details appear on the
    original ticket. Sign in as another customer with a separate key and verify
    the first customer's conversation is absent.
 2. For the first approval smoke on a fresh sandbox, ask as `C-1001` for a refund
-   on the damaged Wireless Headphones from `O-5002`. Open the workspace on the
-   Render service, sign in as a lead, and confirm the
+   on the damaged Wireless Headphones from `O-5002`. In the Vercel workspace,
+   sign in as a lead and confirm the
    ticket reaches **Pending approvals** with zero refunds on that order.
    Approve it, then check that the customer sees the ₹6,400 confirmation and
    exactly one refund exists for the order. A repeat run needs an unused
    fixture because the first approval settles the refundable balance.
+3. Open `/setup` from the homepage and create a fictional workspace. Add an
+   FAQ, enable shipment tracking, and verify the answer evidence for the FAQ
+   and for `DEMO-1001`. Confirm the first test above the configured limit
+   shows a retry countdown. Sign out and reopen the draft with its key.
 
 To check the refund count and amount before and after approval, run this
 read-only query in the Neon SQL Editor for the demo database. Expect no rows

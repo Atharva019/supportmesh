@@ -6,7 +6,7 @@ Secrets use ``SecretStr`` so they never appear in logs or repr.
 
 from __future__ import annotations
 
-from pydantic import SecretStr
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -58,6 +58,7 @@ class Settings(BaseSettings):
     graph_recursion_limit: int = 25
     graph_node_timeout_seconds: float = 60.0
     rate_limit_per_min: int = 20
+    agent_test_rate_per_min: int = Field(default=5, ge=1, le=30)
     daily_ticket_cap: int = 200
 
     # --- Derived helpers (not env vars) ---

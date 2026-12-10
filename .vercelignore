@@ -1,0 +1,17 @@
+/*
+!/vercel.ts
+!/src
+/src/*
+!/src/supportmesh
+/src/supportmesh/*
+!/src/supportmesh/api
+/src/supportmesh/api/*
+!/src/supportmesh/api/workspace
+/src/supportmesh/api/workspace/*
+!/src/supportmesh/api/workspace/index.html
+!/src/supportmesh/api/workspace/app.html
+!/src/supportmesh/api/workspace/setup.html
+!/src/supportmesh/api/workspace/site.css
+!/src/supportmesh/api/workspace/setup.js
+!/src/supportmesh/api/workspace/workspace.css
+!/src/supportmesh/api/workspace/workspace.js

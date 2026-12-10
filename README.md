@@ -109,8 +109,14 @@ local database:
 docker compose up --build -d api
 ```
 
-The [Agent Workspace](http://127.0.0.1:8000/) opens at the API's base URL.
-Use **Staff sign in** with a key from `STAFF_ACCESS_KEYS` or `LEAD_ACCESS_KEYS`
+The [SupportMesh homepage](http://127.0.0.1:8000/) links to agent setup and the
+ShopNest demo. In [agent setup](http://127.0.0.1:8000/setup), create a private
+draft, save its workspace key, add FAQ resources, enable sample lookups, and
+test replies with evidence. Tests use fictional data and default to five per
+workspace per minute.
+
+In the [ShopNest workspace](http://127.0.0.1:8000/workspace/),
+use **Staff sign in** with a key from `STAFF_ACCESS_KEYS` or `LEAD_ACCESS_KEYS`
 to monitor workload, handle assigned conversations, or review approvals.
 The [compact customer chat](http://127.0.0.1:8000/workspace/?view=chat) and
 Playground use keys from `CUSTOMER_ACCESS_KEYS`. [Local setup](docs/deploy.md#3-local-development)

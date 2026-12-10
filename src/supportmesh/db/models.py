@@ -27,6 +27,17 @@ class Base(DeclarativeBase):
     """Base class for all ORM models."""
 
 
+class AgentDraft(Base):
+    """Private onboarding workspace, keyed by the digest of its access key."""
+
+    __tablename__ = "agent_drafts"
+
+    key_digest: Mapped[str] = mapped_column(String(64), primary_key=True)
+    workspace_name: Mapped[str] = mapped_column(String(80), nullable=False)
+    revision: Mapped[int] = mapped_column(Integer, nullable=False)
+    content: Mapped[dict[str, object]] = mapped_column(JSON, nullable=False)
+
+
 class Customer(Base):
     """ShopNest customer (mocked with @example.test emails)."""
 
