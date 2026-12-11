@@ -119,18 +119,22 @@ def _build_api_graph(
 ) -> Any:
     overrides = llm_overrides or {}
     triage_llm = overrides.get("triage_llm") or get_chat_model(
+        settings=settings,
         provider=settings.llm_provider,
         model=settings.effective_triage_model,
     )
     resolver_llm = overrides.get("resolver_llm") or get_chat_model(
+        settings=settings,
         provider=settings.llm_provider,
         model=settings.llm_model,
     )
     critic_llm = overrides.get("critic_llm") or get_chat_model(
+        settings=settings,
         provider=settings.llm_provider,
         model=settings.llm_model,
     )
     respond_llm = overrides.get("respond_llm") or get_chat_model(
+        settings=settings,
         provider=settings.llm_provider,
         model=settings.llm_model,
     )

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import asyncio
+
 import pytest
 from langchain_core.messages import AIMessage, HumanMessage
 from langchain_ollama import ChatOllama
@@ -60,7 +62,7 @@ def test_unsupported_provider_raises() -> None:
 @pytest.mark.asyncio
 async def test_fallback_chat_model_recovers_on_primary_error() -> None:
     def _failing(_msgs: list, _tools: list) -> AIMessage:
-        raise RuntimeError("primary quota exceeded")
+        raise TimeoutError("primary timed out")
 
     def _ok(_msgs: list, _tools: list) -> AIMessage:
         return AIMessage(content='{"intent": "order_status", "score": 9}')
@@ -94,3 +96,35 @@ def test_ollama_applies_http_timeout_and_generation_cap() -> None:
     assert model.client_kwargs == {"timeout": 17.0}
     assert model.num_predict == 512
     assert model.reasoning is False
+
+
+@pytest.mark.asyncio
+async def test_fallback_reserves_time_for_bound_and_structured_calls() -> None:
+    class SlowPrimary(FakeToolCallingChatModel):
+        async def _agenerate(self, *args, **kwargs):
+            await asyncio.sleep(2)
+            raise AssertionError("The primary should be interrupted")
+
+    primary = SlowPrimary(responder=lambda _messages, _tools: AIMessage(content=""))
+    secondary = FakeToolCallingChatModel(
+        responder=lambda _messages, _tools: AIMessage(content='{"intent":"tracking","score":9}')
+    )
+    model = FallbackChatModel(primary=primary, fallback=secondary, attempt_timeout=0.05)
+    messages = [HumanMessage(content="hi")]
+    async with asyncio.timeout(1):
+        assert isinstance(await model.bind_tools([]).ainvoke(messages), AIMessage)
+        result = await model.with_structured_output(_SampleOutput).ainvoke(messages)
+    assert result == _SampleOutput(intent="tracking", score=9)
+
+
+@pytest.mark.asyncio
+async def test_invalid_structured_output_does_not_trigger_provider_fallback() -> None:
+    primary = FakeToolCallingChatModel(
+        responder=lambda _messages, _tools: AIMessage(content="invalid JSON")
+    )
+    secondary = FakeToolCallingChatModel(
+        responder=lambda _messages, _tools: pytest.fail("Validation errors must not fail over")
+    )
+    model = FallbackChatModel(primary=primary, fallback=secondary)
+    with pytest.raises(ValueError):
+        await model.with_structured_output(_SampleOutput).ainvoke([HumanMessage(content="hi")])

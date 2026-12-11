@@ -34,6 +34,7 @@ class Settings(BaseSettings):
     fallback_llm_model: str = ""  # e.g. "gemma4:12b"
     ollama_base_url: str = "http://localhost:11434"
     llm_api_key: SecretStr = SecretStr("")
+    fallback_llm_api_key: SecretStr = SecretStr("")
 
     # --- Embeddings ---
     embedding_provider: str = "fake"

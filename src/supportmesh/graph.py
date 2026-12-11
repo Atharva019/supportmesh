@@ -30,7 +30,7 @@ from supportmesh.agents.respond import make_respond_node
 from supportmesh.agents.retrieve import make_retrieve_node
 from supportmesh.agents.triage import make_triage_node
 from supportmesh.kb.embeddings import Embedder
-from supportmesh.llm import get_chat_model
+from supportmesh.llm import get_chat_model, model_call_context
 from supportmesh.observability import get_logger, record_ticket_event
 from supportmesh.policy import DEFAULT_AUTO_REFUND_LIMIT_PAISE
 from supportmesh.state import Intent, TicketState
@@ -236,6 +236,9 @@ def _wrap_node(
                     },
                 )
         started = time.perf_counter()
+        context = model_call_context.set(
+            (started + timeout_seconds, state["ticket_id"], node_name)
+        )
         try:
             updates = await asyncio.wait_for(fn(state), timeout=timeout_seconds)
         except GraphBubbleUp:
@@ -255,6 +258,8 @@ def _wrap_node(
             )
             updates = {"error": f"{node_name}_error: {type(exc).__name__}"}
             event_name = f"{node_name}_error"
+        finally:
+            model_call_context.reset(context)
 
         if record_events:
             try:

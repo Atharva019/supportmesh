@@ -17,7 +17,7 @@ All variables are read in `src/supportmesh/config.py`. Keep `.env.example` in sy
 | `APP_ENV` | `local` / `ci` / `demo` | yes | |
 | `CUSTOMER_ACCESS_KEYS` | `{}` | yes for customer portal | API-only JSON map from seeded customer IDs to distinct sandbox keys |
 | `DATABASE_URL` | `postgresql+psycopg://user:pass@host:5432/supportmesh` | yes | |
-| `LLM_PROVIDER` | `fake`, `ollama`, `google_genai`, `openai`, `anthropic` | yes | `fake` makes no provider calls |
+| `LLM_PROVIDER` | `fake`, `ollama`, `google_genai`, `groq`, `openai`, `anthropic` | yes | `fake` makes no provider calls |
 | `LLM_MODEL` | provider-specific | yes | Must support tool calling and structured output |
 | `TRIAGE_MODEL` | falls back to `LLM_MODEL` | no | Cheaper model for triage |
 | `EMBEDDING_PROVIDER` / `EMBEDDING_MODEL` | `fake` or provider-specific | yes | Vector dimension must match the migration |
@@ -31,6 +31,7 @@ All variables are read in `src/supportmesh/config.py`. Keep `.env.example` in sy
 | `LEAD_ACCESS_KEYS` | `{}` | for named leads | JSON map from lead ID to access key |
 | `APPROVER_TOKEN` | long random string | legacy only | Used only when both staff maps are empty |
 | `FALLBACK_LLM_PROVIDER` / `FALLBACK_LLM_MODEL` | empty | no | Set both to enable one alternate provider attempt |
+| `FALLBACK_LLM_API_KEY` | empty | for hosted fallback | Independent credential for the secondary provider |
 | `AUTO_REFUND_LIMIT_PAISE` | `200000` | no | ₹2,000; policy default |
 | `MAX_MESSAGE_CHARS` | `2000` | no | |
 | `MAX_TOOL_CALLS_PER_RUN` | `6` | no | |
@@ -119,7 +120,7 @@ Rate-limited responses include HTTP 429 and `Retry-After`.
 ## 6. Hosted demo setup on Vercel, Render, and Neon
 
 Vercel hosts the browser workspace. The FastAPI service runs on Render with Neon
-Postgres. The public portfolio deployment uses fictional ShopNest data and the fake model.
+Postgres. The public portfolio deployment uses fictional ShopNest data.
 Set up real Gemini and Groq credentials for the separate staging benchmark in
 [the next section](#hosted-model-staging-gate). Review current plan limits before
 provisioning. [Render free services](https://render.com/docs/free) · [Neon pricing](https://neon.com/pricing)
@@ -189,9 +190,18 @@ page. Save and deploy after setting them. [Render Blueprint setup](https://rende
 Generate a separate value for each placeholder with `openssl rand -hex 32`.
 Paste the JSON values into Render without surrounding quotes. Give reviewers
 only the fictional customer key intended for them. Keep the Neon URL, trusted
-API key, staff and lead keys, and deploy hook private. Leave the Blueprint's
-`APP_ENV=demo`, fake model and embeddings, `DAILY_TICKET_CAP=50`,
-and `LANGSMITH_TRACING=false` in place.
+API key, staff and lead keys, and deploy hook private. The Blueprint sets
+`APP_ENV=demo`, fake embeddings, `DAILY_TICKET_CAP=50`, and
+`LANGSMITH_TRACING=false`. Set chat model variables on the Render service so
+Blueprint syncs preserve them. A fresh service defaults to `LLM_PROVIDER=fake`
+and `LLM_MODEL=fake`.
+
+For Gemini with Groq fallback, set `LLM_PROVIDER=google_genai`,
+`LLM_MODEL=gemini-4-hydrogen`, `FALLBACK_LLM_PROVIDER=groq`, and
+`FALLBACK_LLM_MODEL=openai/gpt-oss-120b`. Set `LLM_API_KEY` and
+`FALLBACK_LLM_API_KEY` privately on Render. Leave `TRIAGE_MODEL` empty to use
+the primary model for triage. To return the demo to deterministic replies, set
+both `LLM_PROVIDER` and `LLM_MODEL` to `fake` and redeploy.
 
 If an earlier Blueprint created `supportmesh-console`, verify the workspace on
 `supportmesh-api` after syncing the updated Blueprint. Render retains the old

@@ -21,10 +21,7 @@ services:
         sync: false
       - key: CUSTOMER_ACCESS_KEYS
         sync: false
-      - key: LLM_PROVIDER
-        value: fake
-      - key: LLM_MODEL
-        value: fake
+      # Keep chat model settings on the service so Blueprint syncs preserve them.
       - key: EMBEDDING_PROVIDER
         value: fake
       - key: EMBEDDING_MODEL

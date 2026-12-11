@@ -4,29 +4,33 @@ Provider-agnostic LLM factory with tool-calling and structured-output support.
 Supports:
 - ``fake``: deterministic offline chat model with ``bind_tools`` and ``with_structured_output``.
 - ``ollama``: local Ollama via ``init_chat_model``.
-- ``google_genai``, ``openai``, ``anthropic``: hosted models via ``init_chat_model``.
+- ``google_genai``, ``groq``, ``openai``, ``anthropic``: hosted models via ``init_chat_model``.
 """
 
 from __future__ import annotations
 
+import asyncio
 import time
 from collections.abc import Callable, Sequence
+from contextvars import ContextVar
 from typing import Any
 
+import httpx
+from groq import APIConnectionError
 from langchain.chat_models import init_chat_model
 from langchain_core.language_models.chat_models import BaseChatModel
 from langchain_core.messages import AIMessage, BaseMessage
 from langchain_core.outputs import ChatGeneration, ChatResult
 from langchain_core.runnables import Runnable, RunnableLambda
 from langchain_core.tools import BaseTool
-from pydantic import BaseModel, Field, PrivateAttr
+from pydantic import BaseModel, Field
 
 from supportmesh.config import Settings, get_settings
 from supportmesh.observability import get_logger
 
 logger = get_logger(__name__)
 
-SUPPORTED_HOSTED_PROVIDERS = frozenset({"google_genai", "openai", "anthropic"})
+SUPPORTED_HOSTED_PROVIDERS = frozenset({"google_genai", "groq", "openai", "anthropic"})
 _PROVIDER_ALIASES: dict[str, str] = {"google": "google_genai"}
 
 
@@ -137,17 +141,55 @@ class FakeToolCallingChatModel(BaseChatModel):
         return RunnableLambda(_invoke, afunc=_ainvoke)
 
 
+model_call_context: ContextVar[tuple[float, str, str] | None] = ContextVar(
+    "model_call_context", default=None
+)
+
+
+def _retryable_provider_error(error: Exception) -> bool:
+    if isinstance(
+        error, (TimeoutError, ConnectionError, APIConnectionError, httpx.TransportError)
+    ):
+        return True
+    status = getattr(error, "status_code", None) or getattr(error, "code", None)
+    if callable(status):
+        status = status()
+    return status in (408, 429, 500, 502, 503, 504) or getattr(status, "name", None) in (
+        "DEADLINE_EXCEEDED",
+        "RESOURCE_EXHAUSTED",
+        "UNAVAILABLE",
+    )
+
+
 class FallbackChatModel(BaseChatModel):
-    """Chat model wrapper that falls back to a secondary ``BaseChatModel`` on errors."""
+    """Make at most one secondary attempt for a transient provider failure."""
 
     primary: BaseChatModel
     fallback: BaseChatModel
-    cooldown_seconds: float = 30.0
-    _cooldown_until: float = PrivateAttr(default=0.0)
+    attempt_timeout: float = 30.0
 
     @property
     def _llm_type(self) -> str:
         return f"fallback({self.primary._llm_type}->{self.fallback._llm_type})"
+
+    def _primary_timeout(self) -> float:
+        context = model_call_context.get()
+        if context is None:
+            return self.attempt_timeout
+        return max(0.0, min(self.attempt_timeout, (context[0] - time.perf_counter()) / 2))
+
+    def _record_fallback(self, error: Exception) -> None:
+        context = model_call_context.get()
+        logger.warning(
+            "model_fallback",
+            extra={
+                "error_type": type(error).__name__,
+                "primary_model_type": self.primary._llm_type,
+                "fallback_model_type": self.fallback._llm_type,
+                "ticket_id": context[1] if context else None,
+                "node": context[2] if context else None,
+            },
+        )
 
     def _generate(
         self,
@@ -156,17 +198,13 @@ class FallbackChatModel(BaseChatModel):
         run_manager: Any = None,
         **kwargs: Any,
     ) -> ChatResult:
-        if time.monotonic() < self._cooldown_until:
-            return self.fallback._generate(messages, stop=stop, run_manager=run_manager, **kwargs)
         try:
             return self.primary._generate(messages, stop=stop, run_manager=run_manager, **kwargs)
-        except Exception as exc:
-            self._cooldown_until = time.monotonic() + self.cooldown_seconds
-            logger.warning(
-                "Primary LLM failed; falling back to secondary model",
-                extra={"error_type": type(exc).__name__},
-            )
-            return self.fallback._generate(messages, stop=stop, run_manager=run_manager, **kwargs)
+        except Exception as error:
+            if not _retryable_provider_error(error):
+                raise
+            self._record_fallback(error)
+        return self.fallback._generate(messages, stop=stop, run_manager=run_manager, **kwargs)
 
     async def _agenerate(
         self,
@@ -175,23 +213,40 @@ class FallbackChatModel(BaseChatModel):
         run_manager: Any = None,
         **kwargs: Any,
     ) -> ChatResult:
-        if time.monotonic() < self._cooldown_until:
-            return await self.fallback._agenerate(
-                messages, stop=stop, run_manager=run_manager, **kwargs
-            )
         try:
-            return await self.primary._agenerate(
-                messages, stop=stop, run_manager=run_manager, **kwargs
-            )
-        except Exception as exc:
-            self._cooldown_until = time.monotonic() + self.cooldown_seconds
-            logger.warning(
-                "Primary LLM failed asynchronously; falling back to secondary model",
-                extra={"error_type": type(exc).__name__},
-            )
-            return await self.fallback._agenerate(
-                messages, stop=stop, run_manager=run_manager, **kwargs
-            )
+            async with asyncio.timeout(self._primary_timeout()):
+                return await self.primary._agenerate(
+                    messages, stop=stop, run_manager=run_manager, **kwargs
+                )
+        except Exception as error:
+            if not _retryable_provider_error(error):
+                raise
+            self._record_fallback(error)
+        return await self.fallback._agenerate(
+            messages, stop=stop, run_manager=run_manager, **kwargs
+        )
+
+    def _wrap(self, primary: Runnable[Any, Any], fallback: Runnable[Any, Any]) -> Runnable:
+        def invoke(value: Any) -> Any:
+            try:
+                return primary.invoke(value)
+            except Exception as error:
+                if not _retryable_provider_error(error):
+                    raise
+                self._record_fallback(error)
+            return fallback.invoke(value)
+
+        async def ainvoke(value: Any) -> Any:
+            try:
+                async with asyncio.timeout(self._primary_timeout()):
+                    return await primary.ainvoke(value)
+            except Exception as error:
+                if not _retryable_provider_error(error):
+                    raise
+                self._record_fallback(error)
+            return await fallback.ainvoke(value)
+
+        return RunnableLambda(invoke, afunc=ainvoke)
 
     def bind_tools(
         self,
@@ -200,9 +255,10 @@ class FallbackChatModel(BaseChatModel):
         tool_choice: str | None = None,
         **kwargs: Any,
     ) -> Runnable[Any, AIMessage]:
-        p_bound = self.primary.bind_tools(tools, tool_choice=tool_choice, **kwargs)
-        f_bound = self.fallback.bind_tools(tools, tool_choice=tool_choice, **kwargs)
-        return p_bound.with_fallbacks([f_bound])
+        return self._wrap(
+            self.primary.bind_tools(tools, tool_choice=tool_choice, **kwargs),
+            self.fallback.bind_tools(tools, tool_choice=tool_choice, **kwargs),
+        )
 
     def with_structured_output(
         self,
@@ -211,9 +267,10 @@ class FallbackChatModel(BaseChatModel):
         include_raw: bool = False,
         **kwargs: Any,
     ) -> Runnable[Any, Any]:
-        p_struct = self.primary.with_structured_output(schema, include_raw=include_raw, **kwargs)
-        f_struct = self.fallback.with_structured_output(schema, include_raw=include_raw, **kwargs)
-        return p_struct.with_fallbacks([f_struct])
+        return self._wrap(
+            self.primary.with_structured_output(schema, include_raw=include_raw, **kwargs),
+            self.fallback.with_structured_output(schema, include_raw=include_raw, **kwargs),
+        )
 
 
 def _normalize_provider(provider: str) -> str:
@@ -225,6 +282,7 @@ def _build_single_chat_model(
     *,
     settings: Settings,
     provider: str,
+    api_key: str,
     model: str,
     temperature: float,
     timeout: float,
@@ -254,7 +312,6 @@ def _build_single_chat_model(
             "timeout": timeout,
             "max_retries": max_retries,
         }
-        api_key = settings.llm_api_key.get_secret_value()
         if api_key:
             kwargs["api_key"] = api_key
         return init_chat_model(**kwargs)
@@ -290,6 +347,7 @@ def get_chat_model(
     primary = _build_single_chat_model(
         settings=settings,
         provider=chosen_provider,
+        api_key=settings.llm_api_key.get_secret_value(),
         model=chosen_model,
         temperature=temperature,
         timeout=timeout,
@@ -301,12 +359,13 @@ def get_chat_model(
         fallback = _build_single_chat_model(
             settings=settings,
             provider=fb_provider,
+            api_key=settings.fallback_llm_api_key.get_secret_value(),
             model=fb_model,
             temperature=temperature,
             timeout=timeout,
             max_retries=max_retries,
             fake_responder=fake_responder,
         )
-        return FallbackChatModel(primary=primary, fallback=fallback)
+        return FallbackChatModel(primary=primary, fallback=fallback, attempt_timeout=timeout)
 
     return primary
