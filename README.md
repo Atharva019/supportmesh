@@ -109,11 +109,22 @@ local database:
 docker compose up --build -d api
 ```
 
-The [SupportMesh homepage](http://127.0.0.1:8000/) links to agent setup and the
-ShopNest demo. In [agent setup](http://127.0.0.1:8000/setup), create a private
-draft, save its workspace key, add FAQ resources, enable sample lookups, and
-test replies with evidence. Tests use fictional data and default to five per
-workspace per minute.
+Open the [visitor demo](http://127.0.0.1:8000/demo). Create an account with
+an email and a password of 10–128 characters. Signup opens read-only ShopNest
+chat immediately. Ask “How long do I have to return an item?” and expand
+**View sources** to check the 14-day policy.
+
+Choose **Build your own agent → Knowledge base**. Paste “Unused items may be
+returned within 30 days of delivery” under **Return terms**, select **Add policy**
+and ask the same question under **Test agent**. This agent searches only your
+private policies and FAQs. You can also upload TXT, Markdown or text PDFs.
+Use public or fictional material. Hosted models receive the question and
+matching evidence. Older drafts can be imported once under **Agent setup**
+before saving any new content.
+
+Both chats share 10 questions per account per day, 50 across all visitors and
+five per account per minute. Daily limits reset at midnight in India. They are
+independent of the ticket workflow below.
 
 In the [ShopNest workspace](http://127.0.0.1:8000/workspace/),
 use **Staff sign in** with a key from `STAFF_ACCESS_KEYS` or `LEAD_ACCESS_KEYS`
@@ -164,8 +175,9 @@ MIT. See [LICENSE](LICENSE).
 ## Limitations
 
 - ShopNest data is fictional and all writes stay in the local or hosted sandbox database. There is no payment integration.
-- The portals use sandbox access keys. The staff and lead workspace is for local review.
-- Rate limiting is in memory per API process. A multi-instance deployment needs a shared rate-limit store.
+- Visitor signup has no email verification or password recovery. Staff and sandbox customers still use provisioned keys.
+- Daily visitor limits persist in PostgreSQL. Burst limits and concurrent model slots assume a single API worker.
+- Visitor retrieval uses English full-text search and a small synonym list. The fake profile shows matching text. Ollama and hosted profiles generate cited answers. Each message is evaluated independently.
 - Demo tickets are not automatically purged after 30 days yet; hosted data retention needs a scheduled cleanup job.
 - LLM checks are probabilistic. Deterministic policy checks enforce eligibility and money limits.
-- Recorded evaluation results use the deterministic fake model. They are harness checks, not real-model performance claims.
+- The Phase 5 ablations use fake models. The portfolio timing above is from local Qwen. The Gemini and Groq results are pending.

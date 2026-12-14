@@ -38,7 +38,9 @@ All variables are read in `src/supportmesh/config.py`. Keep `.env.example` in sy
 | `GRAPH_RECURSION_LIMIT` | `25` | no | |
 | `GRAPH_NODE_TIMEOUT_SECONDS` | `60` | no | Wall-clock deadline per graph node |
 | `RATE_LIMIT_PER_MIN` | `20` | no | Per API key |
-| `AGENT_TEST_RATE_PER_MIN` | `5` | no | Preview requests per workspace per minute (1–30) |
+| `AGENT_TEST_RATE_PER_MIN` | `5` | no | Visitor questions per account per minute (1–30) |
+| `VISITOR_DAILY_LIMIT` | `10` | no | Shared by ShopNest chat and private tests for one account |
+| `VISITOR_GLOBAL_DAILY_LIMIT` | `50` | no | Daily questions across all visitor accounts |
 | `DAILY_TICKET_CAP` | `200` | demo | Cost guard |
 
 ## 3. Local development
@@ -57,7 +59,7 @@ and `LEAD_ACCESS_KEYS` with distinct random keys. Use unique role IDs of at
 most 64 characters. Workers start available and can pause new assignments from
 their workspace. Leads can see and assign existing unassigned handoffs. Apply
 `alembic upgrade head` before starting the updated API. Revision `d241ffbd62c0` adds
-private agent drafts.
+private agent drafts. Revision `5b3aeac8f720` adds visitor sessions, quotas and searchable policies.
 
 The staff workspace sends named credentials using `X-Staff-Token`. With both
 named role maps empty, use the legacy staff sign-in option and `APPROVER_TOKEN`
@@ -79,19 +81,34 @@ until sign-out or reload. The same FastAPI service handles the API and both
 browser views. From a previous Compose setup, stop the obsolete UI containers
 with `docker compose up --build -d --remove-orphans api`.
 
-### Agent setup preview
+### Authenticated visitor demo
 
-The homepage at `/` links to `/setup`. Sign-up creates a Postgres-backed
-draft and issues its workspace key once. Save the key to reopen the workspace
-in another browser session. Use fictional Q&A resources and sample order
-`DEMO-1001`. Draft tests are single-turn and use read-only sample lookups.
-They run with local Ollama when configured as the primary provider and use an
-offline preview in other profiles. Preview mode appears beside each reply.
+Use **Try the demo** at `/` or open `/demo`. Registration signs the visitor in
+immediately. `/setup` opens the builder for a signed-in visitor. The API now
+requires email and password sessions for both paths. Old draft keys work only
+for one-time import into an empty signed-in workspace. Staff, customer and
+service credentials stay separate.
 
-The API enforces per-workspace test limits, 30 tests per minute across
-workspaces, and at most two concurrent tests. Sign-up has its own limit of
-10 per minute. The limits are per API process, so use one worker for the demo.
-Rate-limited responses include HTTP 429 and `Retry-After`.
+Run the additive migration before deploying the new frontend. Preserve existing
+ShopNest data. Never run the seed command on an existing hosted database.
+Set `APP_ENV=demo` for HTTPS cookies on Render and forward cookies and
+`Set-Cookie` through the uncached same-origin `/v1` proxy. Use `APP_ENV=local`
+only on trusted local HTTP. Keep tracing disabled for visitor data.
+
+Use one API process for the 5 questions/minute per account, 30/minute overall,
+two concurrent previews and signup/login throttles. Postgres enforces the
+daily limits atomically across processes, devices and restarts. Both reset at
+00:00 Asia/Kolkata. An accepted question consumes one slot even if no policy
+matches or the provider times out. A fallback attempt consumes no extra
+question. Model usage can still exceed provider quotas. Check HTTP 429 and
+`Retry-After` when troubleshooting the cooldown.
+
+The read-only preview searches saved policies and FAQs using English Postgres
+full-text search. It uses no embedding provider. Use `fake` for direct evidence,
+Ollama for local generation and the configured Gemini/Groq pair for hosted
+generation. Maximum question length is 600 characters. Context includes up to
+four passages plus relevant sample lookups, and generation is capped at 512
+tokens per attempt. Do not upload confidential or customer data.
 
 ## 4. Docker image
 
@@ -125,8 +142,8 @@ Set up real Gemini and Groq credentials for the separate staging benchmark in
 [the next section](#hosted-model-staging-gate). Review current plan limits before
 provisioning. [Render free services](https://render.com/docs/free) · [Neon pricing](https://neon.com/pricing)
 
-The live demo has a [customer chat](https://supportmesh-one.vercel.app/?view=chat)
-and [staff workspace](https://supportmesh-one.vercel.app/). The Render service
+The reserved [customer chat](https://supportmesh-one.vercel.app/workspace?view=chat)
+and [staff workspace](https://supportmesh-one.vercel.app/workspace) require provisioned keys. The Render service
 stores the demo access keys and connects to the `supportmesh-demo` Neon project.
 
 ### 1. Prepare the Neon database
@@ -234,7 +251,7 @@ The hook is optional for a manual launch from the Render dashboard.
    vercel deploy --build-env "RENDER_API_ORIGIN=$RENDER_API_ORIGIN"
    ```
 
-4. Share the deployed Vercel URL with reviewers. Open `/setup` for agent drafts
+4. Send reviewers to `/demo`. Open `/setup` for agent drafts
    or `/workspace?view=chat` for the compact customer chat. Staff sign in at
    `/workspace` using their configured worker or lead key.
 
@@ -318,7 +335,7 @@ curl --fail --silent --show-error --location --output /dev/null "$WEB_URL/setup"
 curl --fail --silent --show-error --location --output /dev/null "$WEB_URL/?view=chat"
 ```
 
-1. Open `/?view=chat` on Vercel and sign in with a configured fictional customer
+1. Open `/workspace?view=chat` on Vercel and sign in with a configured fictional customer
    key. Start a chat, select **Track an order**, and ask about order `O-5001`
    as `C-1001`. Confirm the delivered status and tracking details appear on the
    original ticket. Sign in as another customer with a separate key and verify
@@ -330,10 +347,13 @@ curl --fail --silent --show-error --location --output /dev/null "$WEB_URL/?view=
    Approve it, then check that the customer sees the ₹6,400 confirmation and
    exactly one refund exists for the order. A repeat run needs an unused
    fixture because the first approval settles the refundable balance.
-3. Open `/setup` from the homepage and create a fictional workspace. Add an
-   FAQ, enable shipment tracking, and verify the answer evidence for the FAQ
-   and for `DEMO-1001`. Confirm the first test above the configured limit
-   shows a retry countdown. Sign out and reopen the draft with its key.
+3. Verify `/demo` and `/?view=chat` require sign-in. Register a fresh fictional
+   visitor through Vercel. Confirm that the session cookie survives a reload
+   and an anonymous direct chat request returns 401. Check ShopNest's 14-day
+   answer, upload a fictional 30-day return policy to the private agent and
+   check the citation. Verify the shared remaining count, the retry countdown
+   and logout. Confirm signing back in restores the document and usage.
+   Do not promote if the proxy caches responses or drops the session cookie.
 
 To check the refund count and amount before and after approval, run this
 read-only query in the Neon SQL Editor for the demo database. Expect no rows

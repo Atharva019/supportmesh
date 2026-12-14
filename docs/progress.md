@@ -5,11 +5,17 @@
 ## Current status
 
 - **Current phase:** 6 (in progress)
-- **Last updated:** 2026-12-10
-- **Hosted demo:** [SupportMesh on Vercel](https://supportmesh-one.vercel.app/) uses the free Render API and isolated Neon demo database. Hosted model qualification is pending.
-- **Hosted agent setup:** [Agent setup](https://supportmesh-one.vercel.app/setup) is live and verified.
+- **Last updated:** 2026-12-14
+- **Current focus:** Hosted visitor demo verification and local workflow quality.
+- **Hosted demo:** [SupportMesh on Vercel](https://supportmesh-one.vercel.app/) is live with [the free Render API](https://supportmesh-api.onrender.com/v1/health) and the isolated Neon demo database. Gemini 4 Hydrogen is the primary model and Groq GPT-OSS 120B is the fallback. Live chat smoke passed. The broader provider benchmark remains pending. AWS deployment is on hold.
+- **Hosted agent setup:** [Visitor demo](https://supportmesh-one.vercel.app/demo) uses email and password sign-in and private policy search. Render is running revision `61ebe2e` with Gemini 4 Hydrogen primary and Groq GPT-OSS 120B fallback.
 
 ## Recent work
+
+- 2026-12-14: Published scoped revision `61ebe2e` to the linked branch. Render deploy `dep-dcg0ksrt0ekc73fh2udg` went live and Vercel deployment `dpl_C9bqhbD7cj1ZLy2AHR5ieo1qDAhU` was promoted after staged signup, citations and quota persistence passed. Verified live signup, anonymous rejection, secure session cookies, the cited 14-day ShopNest and fictional 30-day private policy responses, the five-question minute limit, and rejection of question eleven with a midnight IST reset. Usage persisted across logout and login. Confirmed Gemini at startup and the existing Groq fallback and shared 50-question limit in Render settings. The live test did not force failover or exhaust the shared budget. Local Ollama readiness passed.
+- 2026-12-14: Started a local visitor review at `http://127.0.0.1:8000/demo` with Ollama `llama3.2:3b` and isolated Postgres container `supportmesh-visitor-preview` on port 55434. Readiness passed. Anonymous chat returned 401. A separate fictional visitor received the cited 14-day answer and signed out. Hosted services were unchanged.
+- 2026-12-14: Added email/password signup, seven-day sessions, one-time legacy import, a read-only ShopNest chat and private policy search in Phase 6. Revision `5b3aeac8f720` keeps drafts intact. The two modes share 10 questions per person and 50 overall per India day. PostgreSQL ranks private passages separately from ShopNest. TXT, Markdown, pasted text and text PDFs are supported. The approved packages are argon2-cffi 25.1.0, email-validator 2.4.0 and pypdf 7.3.1.
+- 2026-12-14: Ruff lint and formatting, Pyright and 119 fake-model tests passed against disposable Postgres with CI settings. Chrome at 1440px and 390px covered signup, citations, saved policies, sign-out, cooldown and the separate staff approval workflow. A cold local Ollama request timed out and a subsequent answer lacked source IDs. After clarifying the [structured response](https://docs.langchain.com/oss/python/langchain/models#structured-output) instructions, two local `llama3.2:3b` runs passed the 30-day private policy, 14-day ShopNest policy and missing-evidence checks. Provider doubles verified one fallback and 512-token caps. Hosted rollout, live provider checks and cold-start reliability remain unverified. LangGraph 1.2.24, LangChain 1.5.2, LangChain Core 1.8.5, langchain-ollama 1.2.0, langchain-google-genai 4.5.3, langchain-groq 1.2.1 and Pydantic 2.14.4.
 
 - 2026-12-10: Initialized the Neon Free `supportmesh-demo` database with PostgreSQL 16, pgvector 0.8.7, Alembic head `b7e0a33fa416`, four fictional customers, and 12 orders. Deployed Render's free `supportmesh-api` Blueprint at revision `9a34a13` and promoted Vercel after checking the four-file frontend upload, same-origin `/v1` readiness, and uncached API responses. The public browser smoke verified login, order `O-5001` tracking, and customer isolation. A staff approval resumed ticket `T-fe7441326bc3`, showed its ₹6,400.00 refund reference in the original customer chat, and produced exactly one sandbox refund row for `O-5002`.
 
@@ -38,6 +44,8 @@
 - 2026-12-01: Diagnosed console 429s: the previous 3-second fragment made 40 status/trace requests per minute against a 20-request API-key limit. Changed polling to 12 seconds (about 10 requests/minute). Verified local development uses Ollama `qwen3.5:9b`, not Gemini.
 
 ## Next action
+
+Continue the matched hosted provider qualification. Validate live fallback in an isolated environment.
 
 Repeat the matched live Qwen suite to check transaction stability, particularly the delivery-credit critic deadline, before enabling the revised write workflows in a deployment. Configure Neon and Render for the hosted sandbox smoke test and verify customer and staff sign-in against that deployment. After separate approval of the hosted model and spend cap, benchmark the staging scenarios in [the deployment runbook](deploy.md#hosted-model-staging-gate) before setting production rollout targets.
 
