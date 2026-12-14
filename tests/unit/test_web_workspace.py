@@ -18,7 +18,8 @@ def test_workspace_serves_its_shell_and_assets() -> None:
     assert client.get("/workspace/setup.js").status_code == 200
     legacy_chat = client.get("/?view=chat", follow_redirects=False)
     assert legacy_chat.status_code == 307
-    assert legacy_chat.headers["location"] == "/workspace/?view=chat"
+    assert legacy_chat.headers["location"] == "/demo"
+    assert client.get("/demo").status_code == 200
 
     shell = client.get("/workspace/")
     assert shell.status_code == 200

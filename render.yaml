@@ -26,6 +26,10 @@ services:
         value: fake
       - key: EMBEDDING_MODEL
         value: fake
+      - key: VISITOR_DAILY_LIMIT
+        value: "10"
+      - key: VISITOR_GLOBAL_DAILY_LIMIT
+        value: "50"
       - key: DAILY_TICKET_CAP
         value: "50"
       - key: MAX_MESSAGE_CHARS

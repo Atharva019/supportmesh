@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="referrer" content="no-referrer">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
-  <title>Set up your agent — SupportMesh</title>
+  <title>ShopNest and your agent — SupportMesh</title>
   <link rel="stylesheet" href="/workspace/site.css">
   <script type="module" src="/workspace/setup.js"></script>
 </head>
@@ -14,43 +14,59 @@
   <header class="site-header wrap">
     <a class="wordmark" href="/"><span class="brand-icon" aria-hidden="true">✳</span> SupportMesh</a>
     <nav aria-label="Main navigation">
-      <a href="/workspace/">ShopNest workspace</a>
+      <a id="switch-view" href="#agent" hidden>Build your own agent</a>
       <button id="sign-out" class="button secondary" type="button" hidden>Sign out</button>
     </nav>
   </header>
   <main id="main" class="wrap setup-main">
     <section id="access" class="access-card" hidden>
-      <h1 id="access-title">Create a workspace</h1>
-      <p id="access-copy">Set up and test your own support agent with fictional data.</p>
+      <span class="status-dot"></span> ShopNest demo
+      <h1 id="access-title">Try the agent</h1>
+      <p id="access-copy"></p>
       <form id="signup-form">
-        <label for="workspace-name">Workspace name</label>
-        <input id="workspace-name" maxlength="80" placeholder="e.g. Acme Support" required>
-        <button class="button primary" type="submit">Create workspace</button>
+        <label for="email">Email</label>
+        <input id="email" type="email" autocomplete="email" maxlength="254" required>
+        <label for="password">Password</label>
+        <input id="password" type="password" autocomplete="new-password" minlength="10" maxlength="128" placeholder="At least 10 characters" required>
+        <button id="access-submit" class="button primary" type="submit">Create account and chat</button>
       </form>
-      <form id="signin-form" hidden>
-        <label for="workspace-key">Workspace key</label>
-        <input id="workspace-key" type="password" autocomplete="current-password" maxlength="46" required>
-        <button class="button primary" type="submit">Sign in</button>
+      <a id="access-switch" class="text-link" href="#sign-in">Already have an account? Sign in</a>
+    </section>
+    <div id="usage" hidden><strong id="balance"></strong><span id="reset-time"></span></div>
+    <section id="demo" hidden>
+      <div class="chat-head">
+        <div class="shop-bag" aria-hidden="true"><svg width="44" height="44" viewBox="0 0 44 44" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+          <path d="M8 14H36L39 37Q39 40 35 40H9Q5 40 5 37Z" fill="#fff"/>
+          <path d="M15 17V10a7 7 0 0 1 14 0v7M16 27q6 8 12 0"/>
+        </svg></div>
+        <div><h1>ShopNest</h1><p>Fictional store · Read-only chat</p></div>
+      </div>
+      <div id="messages" role="log" aria-label="ShopNest conversation">
+        <article class="answer">Hi! I can help with a return, check a shipment or explain our policies. Try a question below or write your own.</article>
+      </div>
+      <div id="suggestions" class="form-actions">
+        <button class="button secondary" data-ask="How long do I have to return an item?">Return window</button>
+        <button class="button secondary" data-ask="Can I cancel a shipped order?">Cancel an order</button>
+        <button class="button secondary" data-ask="What if my shipment is delayed?">Late delivery</button>
+        <button class="button secondary" data-ask="Track DEMO-1001">Track DEMO-1001</button>
+      </div>
+      <form id="chat-form">
+        <label class="sr-only" for="question">Ask ShopNest</label>
+        <input id="question" maxlength="600" placeholder="Ask ShopNest a question…" autocomplete="off" required>
+        <button class="button primary" id="send" type="submit">Send</button>
       </form>
-      <a id="access-switch" class="text-link" href="#sign-in">Already have a workspace key? Sign in</a>
+      <p id="chat-status" role="status"></p>
+      <small>Use fictional details only. Hosted AI may process your question and matching evidence.</small>
     </section>
     <section id="studio" hidden>
       <header class="studio-heading">
         <div><p id="studio-name"></p><h1>Set up your agent</h1></div>
         <span class="draft-label"><span class="status-dot" aria-hidden="true"></span> Private draft</span>
       </header>
-      <section id="key-panel" class="key-panel" aria-labelledby="key-title" hidden>
-        <h2 id="key-title">Save your workspace key</h2>
-        <p>Use this key to sign in again. Save it somewhere private before closing this panel.</p>
-        <div class="key-actions"><label class="sr-only" for="new-key">New workspace key</label><input id="new-key" readonly>
-          <button id="copy-key" type="button" class="button secondary">Copy key</button>
-          <button id="close-key" type="button" class="button secondary">Done</button>
-        </div>
-      </section>
       <div class="studio-grid">
         <nav class="step-nav" aria-label="Agent setup steps">
           <a href="#agent" data-step="agent"><span class="step-number">1</span> Agent setup</a>
-          <a href="#resources" data-step="resources"><span class="step-number">2</span> Knowledge resources</a>
+          <a href="#resources" data-step="resources"><span class="step-number">2</span> Knowledge base</a>
           <a href="#tools" data-step="tools"><span class="step-number">3</span> Tools</a>
           <a href="#test" data-step="test"><span class="step-number">4</span> Test agent</a>
         </nav>
@@ -58,16 +74,39 @@
           <p id="notice" class="notice" role="status" hidden></p>
           <button id="reload-draft" class="button secondary" type="button" hidden>Reload saved draft</button>
           <section id="agent" class="setup-step" hidden aria-labelledby="agent-title">
-            <h2 id="agent-title">Agent setup</h2><p>Choose the name and tone your assistant uses in local model tests.</p>
+            <h2 id="agent-title">Agent setup</h2><p>Choose the name and tone your assistant uses when you test it.</p>
             <form id="agent-form">
               <label for="agent-name">Agent name</label><input id="agent-name" maxlength="80" required>
               <label for="agent-tone">Tone of voice</label>
               <select id="agent-tone"><option value="friendly">Friendly</option><option value="direct">Direct</option><option value="formal">Formal</option></select>
               <button class="button primary" type="submit">Save and continue <span aria-hidden="true">↗</span></button>
             </form>
+            <details id="import"><summary>Import a previous workspace</summary>
+              <form id="import-form">
+                <label for="legacy">Previous workspace key</label>
+                <input id="legacy" type="password" maxlength="46" autocomplete="off" required>
+                <button class="button secondary" type="submit">Import once</button>
+              </form>
+            </details>
           </section>
           <section id="resources" class="setup-step" hidden aria-labelledby="resources-title">
-            <h2 id="resources-title">Knowledge resources</h2><p>Add up to 12 FAQs or policy answers. Use fictional examples and leave out customer information.</p>
+            <h2 id="resources-title">Knowledge base</h2><p>Add up to 10 policies. Use fictional or public text only. When testing, matching excerpts and your question may go to Gemini or Groq.</p>
+            <ul id="documents" class="resource-list"></ul>
+            <form id="document-form">
+              <label for="doc-title">Policy title</label>
+              <input id="doc-title" maxlength="120" placeholder="e.g. Returns and exchanges" required>
+              <label for="doc-text">Paste policy text</label>
+              <textarea id="doc-text" rows="4" maxlength="100000" placeholder="Unused items may be returned within 30 days of delivery."></textarea>
+              <label for="doc-file">Or upload TXT, Markdown or a text-based PDF</label>
+              <input id="doc-file" type="file" accept=".txt,.md,.markdown,.pdf">
+              <small>Up to 2 MB and 100,000 characters per document</small>
+              <div class="form-actions">
+                <button id="save-doc" class="button primary" type="submit">Add policy</button>
+                <button id="cancel-doc" class="button secondary" type="button" hidden>Cancel</button>
+                <a class="text-link" href="#test">Test your agent</a>
+              </div>
+            </form>
+            <h3>Frequently asked questions</h3><p>Save up to 12 question and answer pairs.</p>
             <form id="resource-form">
               <label for="resource-question">Question</label><input id="resource-question" maxlength="180" placeholder="What is your return window?" required>
               <label for="resource-answer">Answer</label><textarea id="resource-answer" maxlength="1200" rows="3" placeholder="Returns are accepted within 45 days of delivery." required></textarea>
@@ -87,8 +126,8 @@
             </form>
           </section>
           <section id="test" class="setup-step" hidden aria-labelledby="test-title">
-            <h2 id="test-title">Test agent</h2><p>Ask one question at a time using your saved resources and tools. Each workspace gets <span id="test-limit"></span> tests per minute.</p>
-            <p id="need-resource" class="notice" hidden>Add a <a class="text-link" href="#resources">knowledge resource</a> to start testing.</p>
+            <h2 id="test-title">Test agent</h2><p>Gemini or Groq may receive your question and relevant excerpts. Use fictional data. Each workspace gets <span id="test-limit"></span> tests per minute.</p>
+            <p id="need-resource" class="notice" hidden>Add a <a class="text-link" href="#resources">policy or FAQ</a> to start testing.</p>
             <form id="test-form">
               <label for="test-question">Customer question</label><textarea id="test-question" rows="2" maxlength="600" placeholder="Ask about a policy or the sample order…" required></textarea>
               <div id="test-examples" class="form-actions"></div>

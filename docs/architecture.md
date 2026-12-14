@@ -21,6 +21,7 @@
 | LLM | Ollama locally; a hosted model for the demo | Must support tool calling and structured output |
 | Embeddings | Local `bge-small` family or hosted | Configurable |
 | Observability | LangSmith, JSON logs | |
+| Visitor auth and documents | argon2-cffi, email-validator, pypdf | Browser sessions and bounded PDF extraction |
 | Browser frontend | HTML, CSS, and JavaScript | Served by FastAPI |
 | Packaging | Docker, docker compose, GitHub Actions | |
 
@@ -222,3 +223,26 @@ All configuration is read through `config.py`. Names and defaults are listed in 
 | ADR-3 | One Postgres for data, vectors and checkpoints | Fewer moving parts; simpler deploy |
 | ADR-4 | Baseline and eval harness before the multi-agent graph | You cannot claim improvement without a measured starting point |
 | ADR-5 | Provider-agnostic model config | Local development is free; the hosted demo can use any provider |
+
+## Read-only visitor API
+
+The authenticated visitor flow runs separately from ticket processing.
+
+| Endpoint | Behavior |
+|---|---|
+| `POST /v1/auth/signup`, `/v1/auth/login` | Accept email and password, issue a server session |
+| `POST /v1/auth/logout` | Revoke that session |
+| `GET /v1/usage` | Account and shared allowance plus next reset |
+| `POST /v1/demo/chat` | Answer a question using the current ShopNest KB and fictional DEMO-1001 |
+| `GET /v1/drafts/current`, `PUT /v1/drafts/current` | Retrieve or save the signed-in owner's revision-checked draft |
+| `POST /v1/drafts/claim` | Claim an unowned legacy draft by key once |
+| `GET /v1/drafts/current/documents`, `POST /v1/drafts/current/documents` | List policies or index a raw TXT, Markdown or PDF body with percent-encoded `X-Document-Title` |
+| `GET`, `PUT`, `DELETE /v1/drafts/current/documents/{id}` | View extracted text, replace or remove a policy |
+| `POST /v1/drafts/current/test` | Answer from the private draft's policies, FAQs and enabled fictional lookups |
+
+Both question endpoints accept a JSON `question` and return a reply, source
+titles, citations with excerpts and optional page numbers, tools used and mode.
+Search weights titles and text, applies stemming and selected synonyms, and
+ranks passages with PostgreSQL full-text search. The visitor index is separate
+from the ticket graph's pgvector embeddings. No public key-issuing endpoint
+remains. Browser writes require `X-SupportMesh: 1`.

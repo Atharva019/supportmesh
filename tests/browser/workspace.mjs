@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {spawn} from "node:child_process";
-import {mkdtemp, readFile, rm} from "node:fs/promises";
+import {mkdtemp, readFile, rm, writeFile} from "node:fs/promises";
 import {setTimeout as delay} from "node:timers/promises";
 
 const origin = "http://127.0.0.1:18083";
@@ -95,12 +95,36 @@ try {
       document.querySelector(formSelector).requestSubmit();
     }, field, value, form);
   }
-  await submitText("#workspace-name", "Browser Preview", "#signup-form");
-  await until(() => document.querySelector("#new-key").value.startsWith("sm_"));
-  const workspaceKey = await run(() => document.querySelector("#new-key").value);
-  await click("#close-key");
+  const email = crypto.randomUUID()+"@example.org";
+  const password = crypto.randomUUID();
+  async function login() {
+    await run((address,pw)=>{
+      document.querySelector("#email").value = address;
+      document.querySelector("#password").value = pw;
+      document.querySelector("#signup-form").requestSubmit();
+    },email,password);
+    await until(()=> !document.querySelector("#demo")?.hidden && document.querySelector("#balance")?.textContent);
+  }
+  async function capture(name) {
+    if (!process.env.SM_SCREENSHOTS) return;
+    const shot = await cdp("Page.captureScreenshot",{format:"png",captureBeyondViewport:true});
+    await writeFile("/tmp/sm-"+name+".png",Buffer.from(shot.data,"base64"));
+  }
+  await login();
+  await capture("desktop");
+  assert.match(await run(()=>document.querySelector("#balance").textContent),/10 of 10/);
+  await click("[data-ask]");
+  await until(()=>document.querySelector("#messages details")?.textContent.includes("14 days"));
+  await click("#messages summary");
+  await until(()=>document.querySelector("#balance").textContent.startsWith("9 of"));
+  await click("#switch-view");
   await submitText("#agent-name", "Paper Trail Support", "#agent-form");
   await until(() => location.hash === "#resources");
+  await run(()=>{ document.querySelector("#doc-title").value="Warranty"; });
+  await submitText("#doc-text","The warranty lasts two years.","#document-form");
+  await until(()=>document.querySelector("#documents li")?.innerText.includes("Indexed"));
+  await click("#documents button");
+  await until(()=>document.querySelector("#documents pre")?.innerText.includes("two years"));
   await click("#example-resource");
   await click("#save-resource");
   await until(() => document.querySelector("#resource-list li")?.innerText.includes("45 days"));
@@ -120,15 +144,17 @@ try {
   await until(() => document.querySelector("#reply-text").innerText.includes("in transit"));
   assert.match(await run(() => document.querySelector("#test-evidence").innerText), /Shipment tracking/);
   const testLimit = await run(() => Number(document.querySelector("#test-limit").textContent));
-  for (let attempt = 2; attempt <= testLimit; attempt++) {
+  for (let attempt = 3; attempt <= testLimit; attempt++) {
     await click("#run-test");
     await until(() => !document.querySelector("#sign-out").disabled);
   }
   assert.match(await run(() => document.querySelector("#run-test").innerText), /^Retry in [1-9]\d*s$/);
   assert.match(await run(() => document.querySelector("#notice").innerText), /Too many requests/);
   await click("#sign-out");
-  await until(() => !document.querySelector("#signin-form").hidden && !document.querySelector("#access").hidden);
-  await submitText("#workspace-key", workspaceKey, "#signin-form");
+  await until(() => document.querySelector("#access") && !document.querySelector("#access").hidden);
+  await login();
+  assert.match(await run(()=>document.querySelector("#balance").textContent),/5 of 10/);
+  await click("#switch-view");
   await until(() => !document.querySelector("#studio").hidden);
   assert.equal(await run(() => document.querySelector("#agent-name").value), "Paper Trail Support");
   await cdp("Emulation.setDeviceMetricsOverride", {width: 390, height: 844, deviceScaleFactor: 1, mobile: true});
@@ -138,7 +164,14 @@ try {
   await cdp("Page.navigate", {url: origin + "/setup#resources"});
   await until(() => document.querySelector("#resource-list li"));
   assert(await run(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth));
-  console.log("Landing and mobile setup, signup and key sign-in, draft persistence, evidence and test throttle passed.");
+  await capture("knowledge");
+  await click("#switch-view");
+  await until(()=>!document.querySelector("#demo").hidden);
+  await capture("mobile");
+  assert(await run(()=>document.documentElement.scrollWidth<=innerWidth));
+  await click("[data-ask]");
+  await until(()=>document.querySelector("#chat-status").textContent.includes("Too many requests"));
+  console.log("Desktop/mobile demo, email sign-in, policies, draft persistence, evidence and shared throttle passed.");
 
   await cdp("Emulation.setDeviceMetricsOverride", {width: 1440, height: 920, deviceScaleFactor: 1, mobile: false});
   await cdp("Page.navigate", {url: origin + "/workspace/"});

@@ -287,6 +287,7 @@ def _build_single_chat_model(
     temperature: float,
     timeout: float,
     max_retries: int,
+    max_tokens: int | None,
     fake_responder: Callable[[list[BaseMessage], list[dict[str, Any]]], AIMessage] | None,
 ) -> BaseChatModel:
     chosen_provider = _normalize_provider(provider)
@@ -312,6 +313,8 @@ def _build_single_chat_model(
             "timeout": timeout,
             "max_retries": max_retries,
         }
+        if max_tokens is not None:
+            kwargs["max_tokens"] = max_tokens
         if api_key:
             kwargs["api_key"] = api_key
         return init_chat_model(**kwargs)
@@ -329,6 +332,7 @@ def get_chat_model(
     temperature: float = 0.0,
     timeout: float = 30.0,
     max_retries: int = 2,
+    max_tokens: int | None = None,
     fake_responder: Callable[[list[BaseMessage], list[dict[str, Any]]], AIMessage] | None = None,
 ) -> BaseChatModel:
     """Construct a provider-agnostic ``BaseChatModel`` with optional fallback."""
@@ -352,6 +356,7 @@ def get_chat_model(
         temperature=temperature,
         timeout=timeout,
         max_retries=0 if has_fallback else max_retries,
+        max_tokens=max_tokens,
         fake_responder=fake_responder,
     )
 
@@ -364,6 +369,7 @@ def get_chat_model(
             temperature=temperature,
             timeout=timeout,
             max_retries=max_retries,
+            max_tokens=max_tokens,
             fake_responder=fake_responder,
         )
         return FallbackChatModel(primary=primary, fallback=fallback, attempt_timeout=timeout)

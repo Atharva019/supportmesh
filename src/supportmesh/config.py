@@ -60,6 +60,8 @@ class Settings(BaseSettings):
     graph_node_timeout_seconds: float = 60.0
     rate_limit_per_min: int = 20
     agent_test_rate_per_min: int = Field(default=5, ge=1, le=30)
+    visitor_daily_limit: int = Field(default=10, ge=1)
+    visitor_global_daily_limit: int = Field(default=50, ge=1)
     daily_ticket_cap: int = 200
 
     # --- Derived helpers (not env vars) ---

@@ -9,6 +9,7 @@ from langchain_core.messages import HumanMessage, SystemMessage
 from pydantic import BaseModel, Field, StringConstraints
 
 from supportmesh.config import Settings
+from supportmesh.kb.visitor_search import Citation, conflicting_windows
 from supportmesh.llm import get_chat_model
 from supportmesh.prompts import load_prompt
 
@@ -60,22 +61,17 @@ class PreviewResult(BaseModel):
     reply: str
     sources: list[str] = Field(default_factory=list)
     tools_used: list[PreviewTool] = Field(default_factory=list)
-    mode: Literal["local_model", "offline"]
+    citations: list[Citation] = Field(default_factory=list)
+    mode: Literal["local_model", "hosted_model", "offline"]
 
 
 class _ModelReply(BaseModel):
+    evidence_ids: list[int] = Field(max_length=6, description="IDs supporting the answer")
     reply: str = Field(min_length=1, max_length=1500)
-    evidence_ids: list[int] = Field(max_length=6)
 
 
 def _keywords(text: str) -> set[str]:
     return set(_WORD.findall(text.casefold())) - _COMMON_WORDS
-
-
-def _resource_score(resource: Resource, question: str) -> int:
-    if resource.question.casefold() == question.casefold():
-        return 100
-    return len(_keywords(resource.question) & _keywords(question))
 
 
 def _sample_tools(draft: DraftContent, question: str) -> dict[PreviewTool, str]:
@@ -102,58 +98,61 @@ def _sample_tools(draft: DraftContent, question: str) -> dict[PreviewTool, str]:
     return results
 
 
-async def answer_preview(draft: DraftContent, question: str, settings: Settings) -> PreviewResult:
-    """Use saved evidence only, with local Ollama or the offline preview engine."""
-    ranked = sorted(
-        draft.resources, key=lambda item: _resource_score(item, question), reverse=True
-    )
+async def answer_preview(
+    draft: DraftContent, question: str, settings: Settings, resources: list[Citation]
+) -> PreviewResult:
+    """Only the selected excerpts and sample facts may enter the model context."""
     tool_results = _sample_tools(draft, question)
-    use_ollama = (
-        settings.llm_provider.strip().lower() == "ollama" and settings.llm_model.lower() != "fake"
-    )
-    if not use_ollama:
+    if conflicting_windows(resources) or not (resources or tool_results):
+        return PreviewResult(reply=_NO_EVIDENCE, mode="offline")
+    if settings.llm_provider == "fake" or settings.llm_model == "fake":
         if tool_results:
             return PreviewResult(
                 reply=" ".join(tool_results.values()),
                 tools_used=list(tool_results),
                 mode="offline",
             )
-        if ranked and _resource_score(ranked[0], question) > 0:
-            return PreviewResult(
-                reply=ranked[0].answer, sources=[ranked[0].question], mode="offline"
-            )
-        return PreviewResult(reply=_NO_EVIDENCE, mode="offline")
+        return PreviewResult(
+            reply=resources[0].excerpt,
+            sources=[resources[0].title],
+            citations=resources[:1],
+            mode="offline",
+        )
 
-    relevant = [item for item in ranked if _resource_score(item, question) > 0]
-    resources = (relevant if tool_results else relevant or ranked)[:4]
-    evidence = [(item.question, item.answer) for item in resources] + list(tool_results.items())
+    evidence = [item.excerpt for item in resources] + list(tool_results.values())
     prompt_data = {
-        "agent_name": draft.agent_name,
         "tone": draft.tone,
         "customer_question": question,
-        "evidence": [
-            {"id": index, "label": label, "text": value}
-            for index, (label, value) in enumerate(evidence, 1)
-        ],
+        "evidence": [{"id": i, "text": value} for i, value in enumerate(evidence, 1)],
     }
     timeout = min(settings.graph_node_timeout_seconds, 45.0)
-    model = get_chat_model(settings=settings, fallback_provider="", timeout=timeout, max_retries=0)
+    model = get_chat_model(
+        settings=settings,
+        timeout=timeout / 2 if settings.fallback_llm_provider else timeout,
+        max_retries=0,
+        max_tokens=512,
+    )
     prompt_json = json.dumps(prompt_data, ensure_ascii=False).replace("<", r"\u003c")
     async with asyncio.timeout(timeout):
         output = await model.with_structured_output(_ModelReply, method="json_schema").ainvoke(
             [
-                SystemMessage(content=load_prompt("preview_v1.txt")),
+                SystemMessage(content=load_prompt("preview_v2.txt")),
                 HumanMessage(content=f"<ticket_message>\n{prompt_json}\n</ticket_message>"),
             ]
         )
     if not isinstance(output, _ModelReply):
         raise ValueError("Invalid preview response")
+    mode: Literal["local_model", "hosted_model"] = (
+        "local_model" if settings.llm_provider == "ollama" else "hosted_model"
+    )
     used = set(output.evidence_ids)
     if not used or not used <= set(range(1, len(evidence) + 1)) or not output.reply.strip():
-        return PreviewResult(reply=_NO_EVIDENCE, mode="local_model")
+        return PreviewResult(reply=_NO_EVIDENCE, mode=mode)
+    cited = [item for i, item in enumerate(resources, 1) if i in used]
     return PreviewResult(
         reply=output.reply,
-        sources=[item.question for index, item in enumerate(resources, 1) if index in used],
-        tools_used=list(tool_results),
-        mode="local_model",
+        sources=[item.title for item in cited],
+        citations=cited,
+        tools_used=[tool for i, tool in enumerate(tool_results, len(resources) + 1) if i in used],
+        mode=mode,
     )

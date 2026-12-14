@@ -1,28 +1,27 @@
-"""Private draft workspace signup, persistence, and preview limits."""
+"""Session-bound private agent setup and read-only ShopNest demo."""
 
 from __future__ import annotations
 
-import re
-import secrets
-from hashlib import sha256
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field, StringConstraints
-from sqlalchemy import update
+from sqlalchemy import select, update
 
-from supportmesh.agents.preview import DraftContent, Name, PreviewResult, answer_preview
+from supportmesh.agents.preview import DraftContent, PreviewResult, answer_preview
 from supportmesh.api.deps import AppSettings, DbSession
-from supportmesh.db.models import AgentDraft
+from supportmesh.api.documents import count_documents, lock_workspace
+from supportmesh.api.visitors import Account, browser_request, digest, limit, reserve_question
+from supportmesh.db.models import AgentDraft, Visitor
+from supportmesh.kb.visitor_search import search
 from supportmesh.observability import get_logger
 
-router = APIRouter(prefix="/drafts", tags=["agent setup"])
+router = APIRouter(tags=["agent setup"], dependencies=[Depends(browser_request)])
 logger = get_logger(__name__)
-_BEARER = re.compile(r"Bearer (sm_[A-Za-z0-9_-]{43})", re.IGNORECASE)
 
 
-class Signup(BaseModel):
-    workspace_name: Name
+class Claim(BaseModel):
+    key: str = Field(pattern=r"^sm_[A-Za-z0-9_-]{43}$")
 
 
 class Revision(DraftContent):
@@ -35,45 +34,24 @@ class Workspace(BaseModel):
     tests_per_minute: int
 
 
-class CreatedWorkspace(Workspace):
-    access_key: str
-
-
 class TestQuestion(BaseModel):
     question: Annotated[
-        str, StringConstraints(strip_whitespace=True, min_length=1, max_length=600)
+        str,
+        StringConstraints(
+            strip_whitespace=True, min_length=1, max_length=600, pattern=r"^[^\x00]+$"
+        ),
     ]
 
 
-async def _limit(request: Request, bucket: str, limit: int) -> None:
-    if not await request.app.state.rate_limiter.allow(bucket, limit):
-        raise HTTPException(
-            status_code=429,
-            detail="Too many requests. Try again in a minute.",
-            headers={"Retry-After": "60"},
-        )
+async def current_workspace(request: Request, account: Account, session: DbSession) -> AgentDraft:
+    await limit(request, "draft:" + account.id, 45)
+    row = await session.get(AgentDraft, account.draft_id)
+    if not row:
+        raise HTTPException(404, "Workspace not found.")
+    return row
 
 
-async def _current_workspace(
-    request: Request,
-    session: DbSession,
-    authorization: Annotated[str, Header()] = "",
-) -> AgentDraft:
-    match = _BEARER.fullmatch(authorization)
-    if match:
-        digest = sha256(match[1].encode()).hexdigest()
-        row = await session.get(AgentDraft, digest)
-        if row is not None:
-            await _limit(request, f"draft:{digest}", 45)
-            return row
-    raise HTTPException(
-        status_code=401,
-        detail="Enter a valid workspace key.",
-        headers={"WWW-Authenticate": "Bearer"},
-    )
-
-
-CurrentWorkspace = Annotated[AgentDraft, Depends(_current_workspace)]
+CurrentWorkspace = Annotated[AgentDraft, Depends(current_workspace)]
 
 
 def _workspace(row: AgentDraft, tests_per_minute: int) -> Workspace:
@@ -84,33 +62,13 @@ def _workspace(row: AgentDraft, tests_per_minute: int) -> Workspace:
     )
 
 
-@router.post("", status_code=201)
-async def signup(
-    body: Signup, request: Request, response: Response, session: DbSession, settings: AppSettings
-) -> CreatedWorkspace:
-    await _limit(request, "draft-signup", 10)
-    key = "sm_" + secrets.token_urlsafe(32)
-    row = AgentDraft(
-        key_digest=sha256(key.encode()).hexdigest(),
-        workspace_name=body.workspace_name,
-        revision=0,
-        content=DraftContent().model_dump(mode="json"),
-    )
-    session.add(row)
-    await session.commit()
-    response.headers["Cache-Control"] = "no-store"
-    return CreatedWorkspace(
-        **_workspace(row, settings.agent_test_rate_per_min).model_dump(), access_key=key
-    )
-
-
-@router.get("/current")
+@router.get("/drafts/current")
 async def get_draft(row: CurrentWorkspace, response: Response, settings: AppSettings) -> Workspace:
     response.headers["Cache-Control"] = "no-store"
     return _workspace(row, settings.agent_test_rate_per_min)
 
 
-@router.put("/current")
+@router.put("/drafts/current")
 async def save_draft(
     body: Revision,
     row: CurrentWorkspace,
@@ -136,30 +94,72 @@ async def save_draft(
     return _workspace(saved, settings.agent_test_rate_per_min)
 
 
-@router.post("/current/test")
+@router.post("/drafts/claim")
+async def claim(
+    body: Claim, account: Account, request: Request, session: DbSession, settings: AppSettings
+) -> Workspace:
+    await limit(request, "claim:" + account.id, 5)
+    current = await lock_workspace(session, account)
+    if account.imported or current.revision or await count_documents(session, account):
+        raise HTTPException(409, "Import is only available in a new, empty workspace.")
+    legacy = await session.get(AgentDraft, digest(body.key), with_for_update=True)
+    if not legacy or await session.scalar(
+        select(Visitor.id).where(Visitor.draft_id == legacy.key_digest)
+    ):
+        raise HTTPException(404, "Draft not found or already imported.")
+    account.imported = True
+    account.draft_id = legacy.key_digest
+    result = _workspace(legacy, settings.agent_test_rate_per_min)
+    await session.commit()
+    return result
+
+
+async def preview(
+    question: str,
+    draft: DraftContent,
+    account: Account,
+    request: Request,
+    session: DbSession,
+    settings: AppSettings,
+    *,
+    shopnest: bool,
+) -> PreviewResult:
+    slots = request.app.state.preview_slots
+    if slots.locked():
+        raise HTTPException(503, "The demo is busy. Try again shortly.")
+    async with slots:
+        await reserve_question(account, request, session, settings)
+        evidence = await search(session, question, draft=None if shopnest else account.draft_id)
+        await session.commit()
+        try:
+            return await answer_preview(draft, question, settings, evidence)
+        except Exception as exc:
+            logger.warning("Agent preview failed", extra={"error_type": type(exc).__name__})
+            raise HTTPException(503, "The agent is unavailable. Try again shortly.") from None
+
+
+@router.post("/demo/chat")
+async def demo(
+    body: TestQuestion,
+    account: Account,
+    request: Request,
+    session: DbSession,
+    settings: AppSettings,
+) -> PreviewResult:
+    shop = DraftContent(agent_name="ShopNest", tools={"lookup_order", "get_shipment_status"})
+    return await preview(body.question, shop, account, request, session, settings, shopnest=True)
+
+
+@router.post("/drafts/current/test")
 async def test_preview(
     body: TestQuestion,
     row: CurrentWorkspace,
+    account: Account,
     request: Request,
-    response: Response,
     session: DbSession,
     settings: AppSettings,
 ) -> PreviewResult:
     draft = DraftContent.model_validate(row.content)
-    if not draft.resources:
-        raise HTTPException(409, "Add a knowledge resource before running a test.")
-    await _limit(request, f"draft-test:{row.key_digest}", settings.agent_test_rate_per_min)
-    await _limit(request, "draft-test-global", 30)
-    await session.rollback()
-
-    slots = request.app.state.preview_slots
-    if slots.locked():
-        raise HTTPException(503, "The test playground is busy. Try again shortly.")
-    try:
-        async with slots:
-            result = await answer_preview(draft, body.question, settings)
-    except Exception as exc:
-        logger.warning("Agent preview failed", extra={"error_type": type(exc).__name__})
-        raise HTTPException(503, "The test agent is unavailable. Try again shortly.") from None
-    response.headers["Cache-Control"] = "no-store"
-    return result
+    if not draft.resources and not draft.tools and not await count_documents(session, account):
+        raise HTTPException(409, "Add a document, FAQ or tool before running a test.")
+    return await preview(body.question, draft, account, request, session, settings, shopnest=False)

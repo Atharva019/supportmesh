@@ -8,14 +8,18 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
 
-from fastapi import FastAPI, Response
-from fastapi.responses import FileResponse, RedirectResponse
+from fastapi import FastAPI, Request, Response
+from fastapi.exception_handlers import request_validation_exception_handler
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from supportmesh.api.agent_setup import router as agent_setup_router
 from supportmesh.api.deps import SlidingWindowRateLimiter
+from supportmesh.api.documents import router as document_router
 from supportmesh.api.routes import router
+from supportmesh.api.visitors import router as visitor_router
 from supportmesh.api.workspaces import router as workspace_router
 from supportmesh.config import Settings, get_settings
 from supportmesh.graph import open_postgres_pool_checkpointer
@@ -56,6 +60,8 @@ def create_app(
         application.state.engine = engine
         application.state.session_maker = session_maker
         application.state.rate_limiter = SlidingWindowRateLimiter()
+        application.state.password_slots = asyncio.Semaphore(2)
+        application.state.pdf_slot = asyncio.Semaphore(1)
         application.state.preview_slots = asyncio.Semaphore(2)
         application.state.llm_overrides = llm_overrides or {}
 
@@ -75,16 +81,30 @@ def create_app(
         version="0.1.0",
         lifespan=lifespan,
     )
+
+    @application.exception_handler(RequestValidationError)
+    async def safe_validation_error(request: Request, exc: RequestValidationError) -> Response:
+        if request.url.path.startswith("/v1/auth/"):
+            return JSONResponse(
+                {"detail": "Use a valid email and a password of 10 to 128 characters."},
+                status_code=422,
+                headers={"Cache-Control": "no-store"},
+            )
+        return await request_validation_exception_handler(request, exc)
+
     application.include_router(router, prefix="/v1")
     application.include_router(workspace_router, prefix="/v1")
+    application.include_router(visitor_router, prefix="/v1")
+    application.include_router(document_router, prefix="/v1")
     application.include_router(agent_setup_router, prefix="/v1")
 
     @application.get("/", include_in_schema=False)
     async def home(view: str = "") -> Response:
         if view == "chat":
-            return RedirectResponse("/workspace/?view=chat")
+            return RedirectResponse("/demo")
         return FileResponse(_WEB / "index.html")
 
+    @application.get("/demo", include_in_schema=False)
     @application.get("/setup", include_in_schema=False)
     async def setup() -> FileResponse:
         return FileResponse(_WEB / "setup.html")

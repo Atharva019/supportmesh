@@ -10,11 +10,12 @@ export const config = {
   outputDirectory: "src/supportmesh/api/workspace",
   trailingSlash: false,
   redirects: [
-    { source: "/", has: [{ type: "query", key: "view", value: "chat" }], destination: "/workspace?view=chat", permanent: false },
+    { source: "/", has: [{ type: "query", key: "view", value: "chat" }], destination: "/demo", permanent: false },
   ],
   rewrites: [
     { source: "/workspace", destination: "/app.html" },
     { source: "/workspace/:asset", destination: "/:asset" },
+    { source: "/demo", destination: "/setup.html" },
     { source: "/setup", destination: "/setup.html" },
     { source: "/v1/:path*", destination: `${apiOrigin.origin}/v1/:path*` },
   ],
