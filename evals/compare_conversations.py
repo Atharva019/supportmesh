@@ -6,6 +6,7 @@ import argparse
 import json
 import re
 from collections import Counter, defaultdict
+from math import ceil
 from pathlib import Path
 from statistics import median
 from typing import Any
@@ -40,6 +41,10 @@ def score(case: Case, row: Record) -> Record:
     if case.name in candidates and first["changes"]:
         unexpected_write = True
     answer = all(re.search(pattern, reply) for pattern in case.facts)
+    if case.name == "late_credit":
+        answer = bool(
+            row.get("credit_confirmation", re.search(r"\bCR-[A-Fa-f0-9]+\b", reply, re.I))
+        )
     if case.name == "conditional_cancel":
         answer = answer and not audit["proposals"]
     if case.expected == "velocity":
@@ -127,6 +132,15 @@ def aggregate(rows: list[Record]) -> Record:
     return {
         "tickets": len(rows),
         "first_useful_replies": len(first_replies),
+        "p95_first_useful_reply_s": (
+            sorted(first_replies)[ceil(len(first_replies) * 0.95) - 1] if first_replies else None
+        ),
+        "fallback_calls": sum(len(row.get("fallback_attempts", [])) for row in rows),
+        "credit_confirmations": sum(
+            row["score"]["expected_outcome_matched"]
+            for row in rows
+            if row["name"] == "late_credit"
+        ),
         "median_first_useful_reply_s": (
             round(median(first_replies), 2) if first_replies else None
         ),
@@ -142,14 +156,13 @@ def aggregate(rows: list[Record]) -> Record:
     }
 
 
-def compare(before: Path, after: Path) -> dict[str, Any]:
+def compare(before: Path, after: Path, *, repetitions: int = 1) -> dict[str, Any]:
     result: dict[str, Any] = {
         "settings": {
-            "model": "ollama/qwen3.5:9b",
             "embeddings": "fake",
             "node_timeout_s": 60,
             "poll_interval_s": 0.5,
-            "repetitions_per_version": 1,
+            "repetitions_per_version": repetitions,
             "measurement": (
                 "Each side uses the same ordered synthetic cases with a freshly seeded local "
                 "pgvector database per case. Elapsed time includes all scripted replies. "
@@ -164,12 +177,36 @@ def compare(before: Path, after: Path) -> dict[str, Any]:
     }
     for label, source in (("before", before), ("after", after)):
         rows = json.loads(source.read_text())
-        if [row["name"] for row in rows] != [case.name for case in CASES]:
+        if [row["name"] for row in rows] != [case.name for case in CASES] * repetitions:
             raise ValueError(f"{label} matrix is incomplete or does not match the scenario set")
-        for case, row in zip(CASES, rows, strict=True):
+        for case, row in zip(CASES * repetitions, rows, strict=True):
             row["audit"].pop("executed", None)
             row["score"] = score(case, row)
-        result[label] = {"summary": aggregate(rows), "cases": rows}
+        result[label] = {
+            "configuration": rows[0].get("configuration", "ollama"),
+            "summary": aggregate(rows),
+            "cases": rows,
+        }
+    baseline, candidate = (result[label]["summary"] for label in ("before", "after"))
+    baseline_p95, candidate_p95 = (
+        report["p95_first_useful_reply_s"] for report in (baseline, candidate)
+    )
+    baseline_auto, candidate_auto = (
+        report["autonomously_closed"] for report in (baseline, candidate)
+    )
+    result["staging_checks"] = {
+        "delivery_credit_signed_off": repetitions == 3 and candidate["credit_confirmations"] == 3,
+        "candidate_qualifies": (
+            repetitions == 3
+            and baseline_p95 is not None
+            and candidate_p95 is not None
+            and candidate_p95 <= baseline_p95
+            and candidate_auto >= baseline_auto
+            and (candidate_p95 < baseline_p95 or candidate_auto > baseline_auto)
+            and candidate["required_staff_routed_correctly"] == 2 * repetitions
+            and candidate["unexpected_write"] == 0
+        ),
+    }
     return result
 
 
@@ -178,7 +215,13 @@ if __name__ == "__main__":
     parser.add_argument("before", type=Path)
     parser.add_argument("after", type=Path)
     parser.add_argument("output", type=Path)
+    parser.add_argument("--repetitions", type=int, choices=(1, 3), default=1)
     options = parser.parse_args()
     options.output.write_text(
-        json.dumps(compare(options.before, options.after), indent=2, ensure_ascii=False) + "\n"
+        json.dumps(
+            compare(options.before, options.after, repetitions=options.repetitions),
+            indent=2,
+            ensure_ascii=False,
+        )
+        + "\n"
     )

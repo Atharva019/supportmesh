@@ -128,3 +128,22 @@ async def test_invalid_structured_output_does_not_trigger_provider_fallback() ->
     model = FallbackChatModel(primary=primary, fallback=secondary)
     with pytest.raises(ValueError):
         await model.with_structured_output(_SampleOutput).ainvoke([HumanMessage(content="hi")])
+
+
+def test_matrix_does_not_reuse_primary_credentials_for_fallback(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from evals.live_conversations import model_environment
+
+    monkeypatch.setenv("GOOGLE_API_KEY", "gemini-fixture")
+    monkeypatch.delenv("GROQ_API_KEY", raising=False)
+    with pytest.raises(ValueError, match="GROQ_API_KEY"):
+        model_environment("gemini-groq")
+    monkeypatch.setenv("GROQ_API_KEY", "groq-fixture")
+    env = model_environment("gemini-groq")
+    assert env["LLM_MODEL"] == "gemini-4-hydrogen"
+    assert env["LLM_API_KEY"] == "gemini-fixture"
+    assert env["FALLBACK_LLM_MODEL"] == "openai/gpt-oss-120b"
+    assert env["FALLBACK_LLM_API_KEY"] == "groq-fixture"
+    assert model_environment("gemini-lite")["LLM_MODEL"] == "gemini-3.5-flash-lite"
+    assert model_environment("ollama")["FALLBACK_LLM_API_KEY"] == ""

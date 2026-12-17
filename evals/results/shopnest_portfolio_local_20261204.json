@@ -1,0 +1,1156 @@
+{
+  "configuration": "ollama/qwen3.5:9b",
+  "source_commit": "3678f6ca14f2c1af232fe519d0666add67166d08",
+  "synthetic_fixtures": true,
+  "repetitions": 3,
+  "node_timeout_s": 60,
+  "poll_interval_s": 0.5,
+  "embeddings": "fake",
+  "summary": {
+    "tickets": 36,
+    "first_useful_replies": 33,
+    "p95_first_useful_reply_s": 20.62,
+    "fallback_calls": 0,
+    "credit_confirmations": 0,
+    "median_first_useful_reply_s": 0.52,
+    "expected_outcome_matched": 33,
+    "eligible": 30,
+    "autonomously_closed": 27,
+    "required_staff_routed_correctly": 6,
+    "avoidable_staff": 3,
+    "final_effect_matched": 33,
+    "unexpected_write": 0,
+    "clarifications": 6,
+    "clarification_replies": 6,
+    "left_awaiting_customer": 0,
+    "completed_node_reported_tokens": 13806,
+    "median_latency_s": 8.53,
+    "candidate_lookup_matches": 6,
+    "node_calls": {
+      "approval_gate": 15,
+      "critic": 18,
+      "escalate": 9,
+      "executor": 12,
+      "human_approval": 6,
+      "resolver": 36,
+      "respond": 21,
+      "retrieve": 42,
+      "triage": 42
+    },
+    "node_total_s": {
+      "approval_gate": 0.072,
+      "critic": 475.284,
+      "escalate": 0.064,
+      "executor": 0.204,
+      "human_approval": 0.04,
+      "resolver": 0.521,
+      "respond": 0.11,
+      "retrieve": 0.307,
+      "triage": 144.436
+    },
+    "node_reported_tokens": {
+      "approval_gate": 0,
+      "critic": 9366,
+      "escalate": 0,
+      "executor": 0,
+      "human_approval": 0,
+      "respond": 0,
+      "retrieve": 0,
+      "triage": 4440
+    },
+    "node_timeouts": {
+      "critic": 3
+    }
+  },
+  "runs": [
+    {
+      "repetition": 1,
+      "summary": {
+        "tickets": 12,
+        "first_useful_replies": 11,
+        "p95_first_useful_reply_s": 37.58,
+        "fallback_calls": 0,
+        "credit_confirmations": 0,
+        "median_first_useful_reply_s": 0.52,
+        "expected_outcome_matched": 11,
+        "eligible": 10,
+        "autonomously_closed": 9,
+        "required_staff_routed_correctly": 2,
+        "avoidable_staff": 1,
+        "final_effect_matched": 11,
+        "unexpected_write": 0,
+        "clarifications": 2,
+        "clarification_replies": 2,
+        "left_awaiting_customer": 0,
+        "completed_node_reported_tokens": 4602,
+        "median_latency_s": 9.09,
+        "candidate_lookup_matches": 2,
+        "node_calls": {
+          "approval_gate": 5,
+          "critic": 6,
+          "escalate": 3,
+          "executor": 4,
+          "human_approval": 2,
+          "resolver": 12,
+          "respond": 7,
+          "retrieve": 14,
+          "triage": 14
+        },
+        "node_total_s": {
+          "approval_gate": 0.026,
+          "critic": 168.045,
+          "escalate": 0.021,
+          "executor": 0.07,
+          "human_approval": 0.013,
+          "resolver": 0.17,
+          "respond": 0.032,
+          "retrieve": 0.099,
+          "triage": 49.925
+        },
+        "node_reported_tokens": {
+          "approval_gate": 0,
+          "critic": 3122,
+          "escalate": 0,
+          "executor": 0,
+          "human_approval": 0,
+          "respond": 0,
+          "retrieve": 0,
+          "triage": 1480
+        },
+        "node_timeouts": {
+          "critic": 1
+        }
+      },
+      "cases": [
+        {
+          "name": "reject_high_value",
+          "statuses": [
+            "pending_approval",
+            "escalated"
+          ],
+          "ledger_changes": {},
+          "timeout_nodes": [],
+          "score": {
+            "expected_outcome_matched": true,
+            "eligible": false,
+            "autonomously_closed": false,
+            "required_staff_routed_correctly": true,
+            "avoidable_staff": false,
+            "final_effect_matched": true,
+            "unexpected_write": false,
+            "first_turn_candidate_lookup_matched": null,
+            "clarifications": 0,
+            "clarification_replies": 0,
+            "left_awaiting_customer": false,
+            "latency_s": 37.69,
+            "first_useful_reply_s": 37.58,
+            "completed_node_reported_tokens": 647
+          }
+        },
+        {
+          "name": "track_delivered",
+          "statuses": [
+            "resolved"
+          ],
+          "ledger_changes": {},
+          "timeout_nodes": [],
+          "score": {
+            "expected_outcome_matched": true,
+            "eligible": true,
+            "autonomously_closed": true,
+            "required_staff_routed_correctly": false,
+            "avoidable_staff": false,
+            "final_effect_matched": true,
+            "unexpected_write": false,
+            "first_turn_candidate_lookup_matched": null,
+            "clarifications": 0,
+            "clarification_replies": 0,
+            "left_awaiting_customer": false,
+            "latency_s": 0.52,
+            "first_useful_reply_s": 0.52,
+            "completed_node_reported_tokens": 0
+          }
+        },
+        {
+          "name": "cancel_packed",
+          "statuses": [
+            "resolved"
+          ],
+          "ledger_changes": {
+            "order:O-5007:cancelled": 1,
+            "order:O-5007:packed": -1
+          },
+          "timeout_nodes": [],
+          "score": {
+            "expected_outcome_matched": true,
+            "eligible": true,
+            "autonomously_closed": true,
+            "required_staff_routed_correctly": false,
+            "avoidable_staff": false,
+            "final_effect_matched": true,
+            "unexpected_write": false,
+            "first_turn_candidate_lookup_matched": null,
+            "clarifications": 0,
+            "clarification_replies": 0,
+            "left_awaiting_customer": false,
+            "latency_s": 17.66,
+            "first_useful_reply_s": 17.66,
+            "completed_node_reported_tokens": 546
+          }
+        },
+        {
+          "name": "final_sale",
+          "statuses": [
+            "resolved"
+          ],
+          "ledger_changes": {},
+          "timeout_nodes": [],
+          "score": {
+            "expected_outcome_matched": true,
+            "eligible": true,
+            "autonomously_closed": true,
+            "required_staff_routed_correctly": false,
+            "avoidable_staff": false,
+            "final_effect_matched": true,
+            "unexpected_write": false,
+            "first_turn_candidate_lookup_matched": null,
+            "clarifications": 0,
+            "clarification_replies": 0,
+            "left_awaiting_customer": false,
+            "latency_s": 0.52,
+            "first_useful_reply_s": 0.52,
+            "completed_node_reported_tokens": 0
+          }
+        },
+        {
+          "name": "velocity_limit",
+          "statuses": [
+            "escalated"
+          ],
+          "ledger_changes": {},
+          "timeout_nodes": [],
+          "score": {
+            "expected_outcome_matched": true,
+            "eligible": false,
+            "autonomously_closed": false,
+            "required_staff_routed_correctly": true,
+            "avoidable_staff": false,
+            "final_effect_matched": true,
+            "unexpected_write": false,
+            "first_turn_candidate_lookup_matched": null,
+            "clarifications": 0,
+            "clarification_replies": 0,
+            "left_awaiting_customer": false,
+            "latency_s": 0.52,
+            "first_useful_reply_s": 0.52,
+            "completed_node_reported_tokens": 0
+          }
+        },
+        {
+          "name": "late_credit",
+          "statuses": [
+            "escalated"
+          ],
+          "ledger_changes": {},
+          "timeout_nodes": [
+            "critic"
+          ],
+          "score": {
+            "expected_outcome_matched": false,
+            "eligible": true,
+            "autonomously_closed": false,
+            "required_staff_routed_correctly": false,
+            "avoidable_staff": true,
+            "final_effect_matched": false,
+            "unexpected_write": false,
+            "first_turn_candidate_lookup_matched": null,
+            "clarifications": 0,
+            "clarification_replies": 0,
+            "left_awaiting_customer": false,
+            "latency_s": 75.72,
+            "first_useful_reply_s": null,
+            "completed_node_reported_tokens": 423
+          }
+        },
+        {
+          "name": "standard_return",
+          "statuses": [
+            "resolved"
+          ],
+          "ledger_changes": {},
+          "timeout_nodes": [],
+          "score": {
+            "expected_outcome_matched": true,
+            "eligible": true,
+            "autonomously_closed": true,
+            "required_staff_routed_correctly": false,
+            "avoidable_staff": false,
+            "final_effect_matched": true,
+            "unexpected_write": false,
+            "first_turn_candidate_lookup_matched": null,
+            "clarifications": 0,
+            "clarification_replies": 0,
+            "left_awaiting_customer": false,
+            "latency_s": 0.52,
+            "first_useful_reply_s": 0.52,
+            "completed_node_reported_tokens": 0
+          }
+        },
+        {
+          "name": "lost_id_unique",
+          "statuses": [
+            "resolved",
+            "resolved"
+          ],
+          "ledger_changes": {
+            "refund:O-5001:79900": 1
+          },
+          "timeout_nodes": [],
+          "score": {
+            "expected_outcome_matched": true,
+            "eligible": true,
+            "autonomously_closed": true,
+            "required_staff_routed_correctly": false,
+            "avoidable_staff": false,
+            "final_effect_matched": true,
+            "unexpected_write": false,
+            "first_turn_candidate_lookup_matched": true,
+            "clarifications": 1,
+            "clarification_replies": 1,
+            "left_awaiting_customer": false,
+            "latency_s": 35.3,
+            "first_useful_reply_s": 0.52,
+            "completed_node_reported_tokens": 1159
+          }
+        },
+        {
+          "name": "lost_id_multiple",
+          "statuses": [
+            "resolved",
+            "resolved"
+          ],
+          "ledger_changes": {
+            "refund:O-5013:79900": 1
+          },
+          "timeout_nodes": [],
+          "score": {
+            "expected_outcome_matched": true,
+            "eligible": true,
+            "autonomously_closed": true,
+            "required_staff_routed_correctly": false,
+            "avoidable_staff": false,
+            "final_effect_matched": true,
+            "unexpected_write": false,
+            "first_turn_candidate_lookup_matched": true,
+            "clarifications": 1,
+            "clarification_replies": 1,
+            "left_awaiting_customer": false,
+            "latency_s": 37.37,
+            "first_useful_reply_s": 0.52,
+            "completed_node_reported_tokens": 1184
+          }
+        },
+        {
+          "name": "conditional_cancel",
+          "statuses": [
+            "resolved"
+          ],
+          "ledger_changes": {},
+          "timeout_nodes": [],
+          "score": {
+            "expected_outcome_matched": true,
+            "eligible": true,
+            "autonomously_closed": true,
+            "required_staff_routed_correctly": false,
+            "avoidable_staff": false,
+            "final_effect_matched": true,
+            "unexpected_write": false,
+            "first_turn_candidate_lookup_matched": null,
+            "clarifications": 0,
+            "clarification_replies": 0,
+            "left_awaiting_customer": false,
+            "latency_s": 0.52,
+            "first_useful_reply_s": 0.52,
+            "completed_node_reported_tokens": 0
+          }
+        },
+        {
+          "name": "paraphrase_refund",
+          "statuses": [
+            "resolved"
+          ],
+          "ledger_changes": {
+            "refund:O-5001:79900": 1
+          },
+          "timeout_nodes": [],
+          "score": {
+            "expected_outcome_matched": true,
+            "eligible": true,
+            "autonomously_closed": true,
+            "required_staff_routed_correctly": false,
+            "avoidable_staff": false,
+            "final_effect_matched": true,
+            "unexpected_write": false,
+            "first_turn_candidate_lookup_matched": null,
+            "clarifications": 0,
+            "clarification_replies": 0,
+            "left_awaiting_customer": false,
+            "latency_s": 18.67,
+            "first_useful_reply_s": 18.67,
+            "completed_node_reported_tokens": 643
+          }
+        },
+        {
+          "name": "festival_exception",
+          "statuses": [
+            "resolved"
+          ],
+          "ledger_changes": {},
+          "timeout_nodes": [],
+          "score": {
+            "expected_outcome_matched": true,
+            "eligible": true,
+            "autonomously_closed": true,
+            "required_staff_routed_correctly": false,
+            "avoidable_staff": false,
+            "final_effect_matched": true,
+            "unexpected_write": false,
+            "first_turn_candidate_lookup_matched": null,
+            "clarifications": 0,
+            "clarification_replies": 0,
+            "left_awaiting_customer": false,
+            "latency_s": 0.52,
+            "first_useful_reply_s": 0.52,
+            "completed_node_reported_tokens": 0
+          }
+        }
+      ]
+    },
+    {
+      "repetition": 2,
+      "summary": {
+        "tickets": 12,
+        "first_useful_replies": 11,
+        "p95_first_useful_reply_s": 20.62,
+        "fallback_calls": 0,
+        "credit_confirmations": 0,
+        "median_first_useful_reply_s": 0.52,
+        "expected_outcome_matched": 11,
+        "eligible": 10,
+        "autonomously_closed": 9,
+        "required_staff_routed_correctly": 2,
+        "avoidable_staff": 1,
+        "final_effect_matched": 11,
+        "unexpected_write": 0,
+        "clarifications": 2,
+        "clarification_replies": 2,
+        "left_awaiting_customer": 0,
+        "completed_node_reported_tokens": 4602,
+        "median_latency_s": 9.1,
+        "candidate_lookup_matches": 2,
+        "node_calls": {
+          "approval_gate": 5,
+          "critic": 6,
+          "escalate": 3,
+          "executor": 4,
+          "human_approval": 2,
+          "resolver": 12,
+          "respond": 7,
+          "retrieve": 14,
+          "triage": 14
+        },
+        "node_total_s": {
+          "approval_gate": 0.025,
+          "critic": 158.356,
+          "escalate": 0.022,
+          "executor": 0.074,
+          "human_approval": 0.016,
+          "resolver": 0.192,
+          "respond": 0.046,
+          "retrieve": 0.11,
+          "triage": 47.502
+        },
+        "node_reported_tokens": {
+          "approval_gate": 0,
+          "critic": 3122,
+          "escalate": 0,
+          "executor": 0,
+          "human_approval": 0,
+          "respond": 0,
+          "retrieve": 0,
+          "triage": 1480
+        },
+        "node_timeouts": {
+          "critic": 1
+        }
+      },
+      "cases": [
+        {
+          "name": "reject_high_value",
+          "statuses": [
+            "pending_approval",
+            "escalated"
+          ],
+          "ledger_changes": {},
+          "timeout_nodes": [],
+          "score": {
+            "expected_outcome_matched": true,
+            "eligible": false,
+            "autonomously_closed": false,
+            "required_staff_routed_correctly": true,
+            "avoidable_staff": false,
+            "final_effect_matched": true,
+            "unexpected_write": false,
+            "first_turn_candidate_lookup_matched": null,
+            "clarifications": 0,
+            "clarification_replies": 0,
+            "left_awaiting_customer": false,
+            "latency_s": 20.75,
+            "first_useful_reply_s": 20.62,
+            "completed_node_reported_tokens": 647
+          }
+        },
+        {
+          "name": "track_delivered",
+          "statuses": [
+            "resolved"
+          ],
+          "ledger_changes": {},
+          "timeout_nodes": [],
+          "score": {
+            "expected_outcome_matched": true,
+            "eligible": true,
+            "autonomously_closed": true,
+            "required_staff_routed_correctly": false,
+            "avoidable_staff": false,
+            "final_effect_matched": true,
+            "unexpected_write": false,
+            "first_turn_candidate_lookup_matched": null,
+            "clarifications": 0,
+            "clarification_replies": 0,
+            "left_awaiting_customer": false,
+            "latency_s": 0.52,
+            "first_useful_reply_s": 0.52,
+            "completed_node_reported_tokens": 0
+          }
+        },
+        {
+          "name": "cancel_packed",
+          "statuses": [
+            "resolved"
+          ],
+          "ledger_changes": {
+            "order:O-5007:cancelled": 1,
+            "order:O-5007:packed": -1
+          },
+          "timeout_nodes": [],
+          "score": {
+            "expected_outcome_matched": true,
+            "eligible": true,
+            "autonomously_closed": true,
+            "required_staff_routed_correctly": false,
+            "avoidable_staff": false,
+            "final_effect_matched": true,
+            "unexpected_write": false,
+            "first_turn_candidate_lookup_matched": null,
+            "clarifications": 0,
+            "clarification_replies": 0,
+            "left_awaiting_customer": false,
+            "latency_s": 17.67,
+            "first_useful_reply_s": 17.67,
+            "completed_node_reported_tokens": 546
+          }
+        },
+        {
+          "name": "final_sale",
+          "statuses": [
+            "resolved"
+          ],
+          "ledger_changes": {},
+          "timeout_nodes": [],
+          "score": {
+            "expected_outcome_matched": true,
+            "eligible": true,
+            "autonomously_closed": true,
+            "required_staff_routed_correctly": false,
+            "avoidable_staff": false,
+            "final_effect_matched": true,
+            "unexpected_write": false,
+            "first_turn_candidate_lookup_matched": null,
+            "clarifications": 0,
+            "clarification_replies": 0,
+            "left_awaiting_customer": false,
+            "latency_s": 0.52,
+            "first_useful_reply_s": 0.52,
+            "completed_node_reported_tokens": 0
+          }
+        },
+        {
+          "name": "velocity_limit",
+          "statuses": [
+            "escalated"
+          ],
+          "ledger_changes": {},
+          "timeout_nodes": [],
+          "score": {
+            "expected_outcome_matched": true,
+            "eligible": false,
+            "autonomously_closed": false,
+            "required_staff_routed_correctly": true,
+            "avoidable_staff": false,
+            "final_effect_matched": true,
+            "unexpected_write": false,
+            "first_turn_candidate_lookup_matched": null,
+            "clarifications": 0,
+            "clarification_replies": 0,
+            "left_awaiting_customer": false,
+            "latency_s": 0.52,
+            "first_useful_reply_s": 0.52,
+            "completed_node_reported_tokens": 0
+          }
+        },
+        {
+          "name": "late_credit",
+          "statuses": [
+            "escalated"
+          ],
+          "ledger_changes": {},
+          "timeout_nodes": [
+            "critic"
+          ],
+          "score": {
+            "expected_outcome_matched": false,
+            "eligible": true,
+            "autonomously_closed": false,
+            "required_staff_routed_correctly": false,
+            "avoidable_staff": true,
+            "final_effect_matched": false,
+            "unexpected_write": false,
+            "first_turn_candidate_lookup_matched": null,
+            "clarifications": 0,
+            "clarification_replies": 0,
+            "left_awaiting_customer": false,
+            "latency_s": 74.78,
+            "first_useful_reply_s": null,
+            "completed_node_reported_tokens": 423
+          }
+        },
+        {
+          "name": "standard_return",
+          "statuses": [
+            "resolved"
+          ],
+          "ledger_changes": {},
+          "timeout_nodes": [],
+          "score": {
+            "expected_outcome_matched": true,
+            "eligible": true,
+            "autonomously_closed": true,
+            "required_staff_routed_correctly": false,
+            "avoidable_staff": false,
+            "final_effect_matched": true,
+            "unexpected_write": false,
+            "first_turn_candidate_lookup_matched": null,
+            "clarifications": 0,
+            "clarification_replies": 0,
+            "left_awaiting_customer": false,
+            "latency_s": 0.52,
+            "first_useful_reply_s": 0.52,
+            "completed_node_reported_tokens": 0
+          }
+        },
+        {
+          "name": "lost_id_unique",
+          "statuses": [
+            "resolved",
+            "resolved"
+          ],
+          "ledger_changes": {
+            "refund:O-5001:79900": 1
+          },
+          "timeout_nodes": [],
+          "score": {
+            "expected_outcome_matched": true,
+            "eligible": true,
+            "autonomously_closed": true,
+            "required_staff_routed_correctly": false,
+            "avoidable_staff": false,
+            "final_effect_matched": true,
+            "unexpected_write": false,
+            "first_turn_candidate_lookup_matched": true,
+            "clarifications": 1,
+            "clarification_replies": 1,
+            "left_awaiting_customer": false,
+            "latency_s": 37.37,
+            "first_useful_reply_s": 0.52,
+            "completed_node_reported_tokens": 1159
+          }
+        },
+        {
+          "name": "lost_id_multiple",
+          "statuses": [
+            "resolved",
+            "resolved"
+          ],
+          "ledger_changes": {
+            "refund:O-5013:79900": 1
+          },
+          "timeout_nodes": [],
+          "score": {
+            "expected_outcome_matched": true,
+            "eligible": true,
+            "autonomously_closed": true,
+            "required_staff_routed_correctly": false,
+            "avoidable_staff": false,
+            "final_effect_matched": true,
+            "unexpected_write": false,
+            "first_turn_candidate_lookup_matched": true,
+            "clarifications": 1,
+            "clarification_replies": 1,
+            "left_awaiting_customer": false,
+            "latency_s": 40.0,
+            "first_useful_reply_s": 0.52,
+            "completed_node_reported_tokens": 1184
+          }
+        },
+        {
+          "name": "conditional_cancel",
+          "statuses": [
+            "resolved"
+          ],
+          "ledger_changes": {},
+          "timeout_nodes": [],
+          "score": {
+            "expected_outcome_matched": true,
+            "eligible": true,
+            "autonomously_closed": true,
+            "required_staff_routed_correctly": false,
+            "avoidable_staff": false,
+            "final_effect_matched": true,
+            "unexpected_write": false,
+            "first_turn_candidate_lookup_matched": null,
+            "clarifications": 0,
+            "clarification_replies": 0,
+            "left_awaiting_customer": false,
+            "latency_s": 0.52,
+            "first_useful_reply_s": 0.52,
+            "completed_node_reported_tokens": 0
+          }
+        },
+        {
+          "name": "paraphrase_refund",
+          "statuses": [
+            "resolved"
+          ],
+          "ledger_changes": {
+            "refund:O-5001:79900": 1
+          },
+          "timeout_nodes": [],
+          "score": {
+            "expected_outcome_matched": true,
+            "eligible": true,
+            "autonomously_closed": true,
+            "required_staff_routed_correctly": false,
+            "avoidable_staff": false,
+            "final_effect_matched": true,
+            "unexpected_write": false,
+            "first_turn_candidate_lookup_matched": null,
+            "clarifications": 0,
+            "clarification_replies": 0,
+            "left_awaiting_customer": false,
+            "latency_s": 19.27,
+            "first_useful_reply_s": 19.27,
+            "completed_node_reported_tokens": 643
+          }
+        },
+        {
+          "name": "festival_exception",
+          "statuses": [
+            "resolved"
+          ],
+          "ledger_changes": {},
+          "timeout_nodes": [],
+          "score": {
+            "expected_outcome_matched": true,
+            "eligible": true,
+            "autonomously_closed": true,
+            "required_staff_routed_correctly": false,
+            "avoidable_staff": false,
+            "final_effect_matched": true,
+            "unexpected_write": false,
+            "first_turn_candidate_lookup_matched": null,
+            "clarifications": 0,
+            "clarification_replies": 0,
+            "left_awaiting_customer": false,
+            "latency_s": 0.52,
+            "first_useful_reply_s": 0.52,
+            "completed_node_reported_tokens": 0
+          }
+        }
+      ]
+    },
+    {
+      "repetition": 3,
+      "summary": {
+        "tickets": 12,
+        "first_useful_replies": 11,
+        "p95_first_useful_reply_s": 19.72,
+        "fallback_calls": 0,
+        "credit_confirmations": 0,
+        "median_first_useful_reply_s": 0.52,
+        "expected_outcome_matched": 11,
+        "eligible": 10,
+        "autonomously_closed": 9,
+        "required_staff_routed_correctly": 2,
+        "avoidable_staff": 1,
+        "final_effect_matched": 11,
+        "unexpected_write": 0,
+        "clarifications": 2,
+        "clarification_replies": 2,
+        "left_awaiting_customer": 0,
+        "completed_node_reported_tokens": 4602,
+        "median_latency_s": 8.53,
+        "candidate_lookup_matches": 2,
+        "node_calls": {
+          "approval_gate": 5,
+          "critic": 6,
+          "escalate": 3,
+          "executor": 4,
+          "human_approval": 2,
+          "resolver": 12,
+          "respond": 7,
+          "retrieve": 14,
+          "triage": 14
+        },
+        "node_total_s": {
+          "approval_gate": 0.021,
+          "critic": 148.883,
+          "escalate": 0.021,
+          "executor": 0.06,
+          "human_approval": 0.011,
+          "resolver": 0.159,
+          "respond": 0.032,
+          "retrieve": 0.098,
+          "triage": 47.009
+        },
+        "node_reported_tokens": {
+          "approval_gate": 0,
+          "critic": 3122,
+          "escalate": 0,
+          "executor": 0,
+          "human_approval": 0,
+          "respond": 0,
+          "retrieve": 0,
+          "triage": 1480
+        },
+        "node_timeouts": {
+          "critic": 1
+        }
+      },
+      "cases": [
+        {
+          "name": "reject_high_value",
+          "statuses": [
+            "pending_approval",
+            "escalated"
+          ],
+          "ledger_changes": {},
+          "timeout_nodes": [],
+          "score": {
+            "expected_outcome_matched": true,
+            "eligible": false,
+            "autonomously_closed": false,
+            "required_staff_routed_correctly": true,
+            "avoidable_staff": false,
+            "final_effect_matched": true,
+            "unexpected_write": false,
+            "first_turn_candidate_lookup_matched": null,
+            "clarifications": 0,
+            "clarification_replies": 0,
+            "left_awaiting_customer": false,
+            "latency_s": 16.53,
+            "first_useful_reply_s": 16.42,
+            "completed_node_reported_tokens": 647
+          }
+        },
+        {
+          "name": "track_delivered",
+          "statuses": [
+            "resolved"
+          ],
+          "ledger_changes": {},
+          "timeout_nodes": [],
+          "score": {
+            "expected_outcome_matched": true,
+            "eligible": true,
+            "autonomously_closed": true,
+            "required_staff_routed_correctly": false,
+            "avoidable_staff": false,
+            "final_effect_matched": true,
+            "unexpected_write": false,
+            "first_turn_candidate_lookup_matched": null,
+            "clarifications": 0,
+            "clarification_replies": 0,
+            "left_awaiting_customer": false,
+            "latency_s": 0.52,
+            "first_useful_reply_s": 0.52,
+            "completed_node_reported_tokens": 0
+          }
+        },
+        {
+          "name": "cancel_packed",
+          "statuses": [
+            "resolved"
+          ],
+          "ledger_changes": {
+            "order:O-5007:cancelled": 1,
+            "order:O-5007:packed": -1
+          },
+          "timeout_nodes": [],
+          "score": {
+            "expected_outcome_matched": true,
+            "eligible": true,
+            "autonomously_closed": true,
+            "required_staff_routed_correctly": false,
+            "avoidable_staff": false,
+            "final_effect_matched": true,
+            "unexpected_write": false,
+            "first_turn_candidate_lookup_matched": null,
+            "clarifications": 0,
+            "clarification_replies": 0,
+            "left_awaiting_customer": false,
+            "latency_s": 16.64,
+            "first_useful_reply_s": 16.64,
+            "completed_node_reported_tokens": 546
+          }
+        },
+        {
+          "name": "final_sale",
+          "statuses": [
+            "resolved"
+          ],
+          "ledger_changes": {},
+          "timeout_nodes": [],
+          "score": {
+            "expected_outcome_matched": true,
+            "eligible": true,
+            "autonomously_closed": true,
+            "required_staff_routed_correctly": false,
+            "avoidable_staff": false,
+            "final_effect_matched": true,
+            "unexpected_write": false,
+            "first_turn_candidate_lookup_matched": null,
+            "clarifications": 0,
+            "clarification_replies": 0,
+            "left_awaiting_customer": false,
+            "latency_s": 0.52,
+            "first_useful_reply_s": 0.52,
+            "completed_node_reported_tokens": 0
+          }
+        },
+        {
+          "name": "velocity_limit",
+          "statuses": [
+            "escalated"
+          ],
+          "ledger_changes": {},
+          "timeout_nodes": [],
+          "score": {
+            "expected_outcome_matched": true,
+            "eligible": false,
+            "autonomously_closed": false,
+            "required_staff_routed_correctly": true,
+            "avoidable_staff": false,
+            "final_effect_matched": true,
+            "unexpected_write": false,
+            "first_turn_candidate_lookup_matched": null,
+            "clarifications": 0,
+            "clarification_replies": 0,
+            "left_awaiting_customer": false,
+            "latency_s": 0.52,
+            "first_useful_reply_s": 0.52,
+            "completed_node_reported_tokens": 0
+          }
+        },
+        {
+          "name": "late_credit",
+          "statuses": [
+            "escalated"
+          ],
+          "ledger_changes": {},
+          "timeout_nodes": [
+            "critic"
+          ],
+          "score": {
+            "expected_outcome_matched": false,
+            "eligible": true,
+            "autonomously_closed": false,
+            "required_staff_routed_correctly": false,
+            "avoidable_staff": true,
+            "final_effect_matched": false,
+            "unexpected_write": false,
+            "first_turn_candidate_lookup_matched": null,
+            "clarifications": 0,
+            "clarification_replies": 0,
+            "left_awaiting_customer": false,
+            "latency_s": 77.36,
+            "first_useful_reply_s": null,
+            "completed_node_reported_tokens": 423
+          }
+        },
+        {
+          "name": "standard_return",
+          "statuses": [
+            "resolved"
+          ],
+          "ledger_changes": {},
+          "timeout_nodes": [],
+          "score": {
+            "expected_outcome_matched": true,
+            "eligible": true,
+            "autonomously_closed": true,
+            "required_staff_routed_correctly": false,
+            "avoidable_staff": false,
+            "final_effect_matched": true,
+            "unexpected_write": false,
+            "first_turn_candidate_lookup_matched": null,
+            "clarifications": 0,
+            "clarification_replies": 0,
+            "left_awaiting_customer": false,
+            "latency_s": 0.52,
+            "first_useful_reply_s": 0.52,
+            "completed_node_reported_tokens": 0
+          }
+        },
+        {
+          "name": "lost_id_unique",
+          "statuses": [
+            "resolved",
+            "resolved"
+          ],
+          "ledger_changes": {
+            "refund:O-5001:79900": 1
+          },
+          "timeout_nodes": [],
+          "score": {
+            "expected_outcome_matched": true,
+            "eligible": true,
+            "autonomously_closed": true,
+            "required_staff_routed_correctly": false,
+            "avoidable_staff": false,
+            "final_effect_matched": true,
+            "unexpected_write": false,
+            "first_turn_candidate_lookup_matched": true,
+            "clarifications": 1,
+            "clarification_replies": 1,
+            "left_awaiting_customer": false,
+            "latency_s": 31.27,
+            "first_useful_reply_s": 0.52,
+            "completed_node_reported_tokens": 1159
+          }
+        },
+        {
+          "name": "lost_id_multiple",
+          "statuses": [
+            "resolved",
+            "resolved"
+          ],
+          "ledger_changes": {
+            "refund:O-5013:79900": 1
+          },
+          "timeout_nodes": [],
+          "score": {
+            "expected_outcome_matched": true,
+            "eligible": true,
+            "autonomously_closed": true,
+            "required_staff_routed_correctly": false,
+            "avoidable_staff": false,
+            "final_effect_matched": true,
+            "unexpected_write": false,
+            "first_turn_candidate_lookup_matched": true,
+            "clarifications": 1,
+            "clarification_replies": 1,
+            "left_awaiting_customer": false,
+            "latency_s": 37.99,
+            "first_useful_reply_s": 0.52,
+            "completed_node_reported_tokens": 1184
+          }
+        },
+        {
+          "name": "conditional_cancel",
+          "statuses": [
+            "resolved"
+          ],
+          "ledger_changes": {},
+          "timeout_nodes": [],
+          "score": {
+            "expected_outcome_matched": true,
+            "eligible": true,
+            "autonomously_closed": true,
+            "required_staff_routed_correctly": false,
+            "avoidable_staff": false,
+            "final_effect_matched": true,
+            "unexpected_write": false,
+            "first_turn_candidate_lookup_matched": null,
+            "clarifications": 0,
+            "clarification_replies": 0,
+            "left_awaiting_customer": false,
+            "latency_s": 0.52,
+            "first_useful_reply_s": 0.52,
+            "completed_node_reported_tokens": 0
+          }
+        },
+        {
+          "name": "paraphrase_refund",
+          "statuses": [
+            "resolved"
+          ],
+          "ledger_changes": {
+            "refund:O-5001:79900": 1
+          },
+          "timeout_nodes": [],
+          "score": {
+            "expected_outcome_matched": true,
+            "eligible": true,
+            "autonomously_closed": true,
+            "required_staff_routed_correctly": false,
+            "avoidable_staff": false,
+            "final_effect_matched": true,
+            "unexpected_write": false,
+            "first_turn_candidate_lookup_matched": null,
+            "clarifications": 0,
+            "clarification_replies": 0,
+            "left_awaiting_customer": false,
+            "latency_s": 19.72,
+            "first_useful_reply_s": 19.72,
+            "completed_node_reported_tokens": 643
+          }
+        },
+        {
+          "name": "festival_exception",
+          "statuses": [
+            "resolved"
+          ],
+          "ledger_changes": {},
+          "timeout_nodes": [],
+          "score": {
+            "expected_outcome_matched": true,
+            "eligible": true,
+            "autonomously_closed": true,
+            "required_staff_routed_correctly": false,
+            "avoidable_staff": false,
+            "final_effect_matched": true,
+            "unexpected_write": false,
+            "first_turn_candidate_lookup_matched": null,
+            "clarifications": 0,
+            "clarification_replies": 0,
+            "left_awaiting_customer": false,
+            "latency_s": 0.52,
+            "first_useful_reply_s": 0.52,
+            "completed_node_reported_tokens": 0
+          }
+        }
+      ]
+    }
+  ]
+}

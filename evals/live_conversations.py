@@ -12,6 +12,7 @@ reseeds each synthetic scenario. Repeat against the candidate checkout.
 from __future__ import annotations
 
 import argparse
+import asyncio
 import json
 import logging
 import os
@@ -29,9 +30,20 @@ from typing import Any
 
 import httpx
 import psycopg
+from langchain_core.messages import HumanMessage
+from pydantic import BaseModel, SecretStr
+
+from supportmesh.config import Settings
+from supportmesh.llm import get_chat_model
 
 logger = logging.getLogger(__name__)
 Record = dict[str, Any]
+CONFIGURATIONS = {
+    "ollama": ("ollama", "qwen3.5:9b", ""),
+    "gemini": ("google_genai", "gemini-4-hydrogen", "GOOGLE_API_KEY"),
+    "gemini-lite": ("google_genai", "gemini-3.5-flash-lite", "GOOGLE_API_KEY"),
+    "groq": ("groq", "openai/gpt-oss-120b", "GROQ_API_KEY"),
+}
 
 
 @dataclass(frozen=True)
@@ -224,6 +236,13 @@ def run_case(client: httpx.Client, conn: psycopg.Connection, case: Case, approve
             )
             continue
         break
+    credit_confirmation = None
+    if case.name == "late_credit":
+        credits = conn.execute(
+            "select id from credits where customer_id = %s and amount_paise = 10000",
+            (case.customer,),
+        ).fetchall()
+        credit_confirmation = len(credits) == 1 and credits[0][0] in (turns[-1]["reply"] or "")
     events = request(client, "GET", path + "/events")
     return {
         "name": case.name,
@@ -231,6 +250,7 @@ def run_case(client: httpx.Client, conn: psycopg.Connection, case: Case, approve
         "expected": case.expected,
         "eligible": case.expected not in {"rejection", "velocity"},
         "expected_changes": expected_change(case),
+        "credit_confirmation": credit_confirmation,
         "turns": turns,
         "audit": summarize(events),
     }
@@ -289,7 +309,88 @@ def seed(env: dict[str, str], source: Path, case: Case, conn: psycopg.Connection
             SELECT 'OI-13','O-5013',sku,name,price_paise,tags FROM order_items WHERE id='OI-1'""")
 
 
-def run(source: Path, db_port: int, output: Path) -> None:
+def model_environment(configuration: str) -> dict[str, str]:
+    provider, model, key_name = CONFIGURATIONS[
+        "gemini" if configuration == "gemini-groq" else configuration
+    ]
+    fallback_provider, fallback_model, fallback_key_name = (
+        CONFIGURATIONS["groq"] if configuration == "gemini-groq" else ("", "", "")
+    )
+    for name in (key_name, fallback_key_name):
+        if name and not os.environ.get(name):
+            raise ValueError(f"Set {name} in the execution environment before this benchmark.")
+    return {
+        "LLM_PROVIDER": provider,
+        "LLM_MODEL": model,
+        "TRIAGE_MODEL": model,
+        "LLM_API_KEY": os.environ.get(key_name, ""),
+        "FALLBACK_LLM_PROVIDER": fallback_provider,
+        "FALLBACK_LLM_MODEL": fallback_model,
+        "FALLBACK_LLM_API_KEY": os.environ.get(fallback_key_name, ""),
+    }
+
+
+class ProviderProbe(BaseModel):
+    ticket_id: str
+
+
+def portfolio_probe(ticket_id: str) -> str:
+    """Look up the supplied fictional benchmark ticket ID."""
+    return ticket_id
+
+
+async def preflight(configuration: str, env: dict[str, str]) -> None:
+    if configuration == "ollama":
+        return
+    providers = [(env["LLM_PROVIDER"], env["LLM_MODEL"], env["LLM_API_KEY"])]
+    if env["FALLBACK_LLM_PROVIDER"]:
+        providers.append(
+            (env["FALLBACK_LLM_PROVIDER"], env["FALLBACK_LLM_MODEL"], env["FALLBACK_LLM_API_KEY"])
+        )
+    for provider, model, key in providers:
+        settings = Settings(
+            llm_provider=provider,
+            llm_model=model,
+            llm_api_key=SecretStr(key),
+            fallback_llm_provider="",
+            fallback_llm_model="",
+        )
+        try:
+            chat = get_chat_model(settings=settings, max_retries=0)
+            async with asyncio.timeout(30):
+                tool_response = await chat.bind_tools(
+                    [portfolio_probe], tool_choice="portfolio_probe"
+                ).ainvoke(
+                    [HumanMessage(content="Call the lookup tool for fictional ticket T-DEMO.")]
+                )
+            tool_matches = any(
+                call["name"] == "portfolio_probe" and call["args"].get("ticket_id") == "T-DEMO"
+                for call in tool_response.tool_calls
+            )
+            async with asyncio.timeout(30):
+                reply = await chat.with_structured_output(ProviderProbe).ainvoke(
+                    [HumanMessage(content="Return the fictional ticket ID T-DEMO.")]
+                )
+            if not tool_matches or reply != ProviderProbe(ticket_id="T-DEMO"):
+                raise ValueError("Tool call or schema response did not match the fixture.")
+        except Exception as exc:
+            raise RuntimeError(
+                f"{provider}/{model} failed the fictional tool and schema preflight "
+                f"({type(exc).__name__})."
+            ) from None
+        logger.info("Model preflight passed for %s/%s", provider, model)
+
+
+def run(
+    source: Path,
+    db_port: int,
+    output: Path,
+    *,
+    configuration: str = "ollama",
+    repetitions: int = 1,
+) -> None:
+    model_env = model_environment(configuration)
+    asyncio.run(preflight(configuration, model_env))
     dsn = f"postgresql://postgres@127.0.0.1:{db_port}/shopnest_qwen_bench"
     key, approver = secrets.token_urlsafe(32), secrets.token_urlsafe(32)
     env = dict(
@@ -299,16 +400,14 @@ def run(source: Path, db_port: int, output: Path) -> None:
         API_KEYS=key,
         APPROVER_TOKEN=approver,
         CUSTOMER_ACCESS_KEYS="{}",
-        LLM_PROVIDER="ollama",
-        LLM_MODEL="qwen3.5:9b",
-        TRIAGE_MODEL="qwen3.5:9b",
-        FALLBACK_LLM_PROVIDER="",
-        FALLBACK_LLM_MODEL="",
+        STAFF_ACCESS_KEYS="{}",
+        LEAD_ACCESS_KEYS="{}",
         OLLAMA_BASE_URL="http://127.0.0.1:11434",
         EMBEDDING_PROVIDER="fake",
         GRAPH_NODE_TIMEOUT_SECONDS="60",
         RATE_LIMIT_PER_MIN="600",
         LANGSMITH_TRACING="false",
+        **model_env,
     )
     subprocess.run(
         [
@@ -360,20 +459,33 @@ def run(source: Path, db_port: int, output: Path) -> None:
                     else:
                         raise TimeoutError("API startup timed out")
                     rows: list[Record] = []
-                    for case in CASES:
+                    for index, case in enumerate(CASES * repetitions):
                         logger.info("Starting %s", case.name)
                         seed(env, source, case, conn)
                         row = run_case(client, conn, case, approver)
+                        row["configuration"] = configuration
+                        row["repetition"] = index // len(CASES) + 1
                         with Path(logs.name).open() as stream:
                             traces = [
                                 json.loads(line)
                                 for line in stream
-                                if line.startswith("{") and '"node_trace"' in line
+                                if line.startswith("{")
+                                and ('"node_trace"' in line or '"model_fallback"' in line)
                             ]
                         row["completed_node_tokens"] = [
                             {"name": entry["node"], "tokens": entry["tokens"]}
                             for entry in traces
                             if entry.get("ticket_id") == row["ticket_id"]
+                            and entry["message"] == "node_trace"
+                        ]
+                        row["fallback_attempts"] = [
+                            {
+                                key: entry[key]
+                                for key in ("node", "error_type", "fallback_model_type")
+                            }
+                            for entry in traces
+                            if entry.get("ticket_id") == row["ticket_id"]
+                            and entry["message"] == "model_fallback"
                         ]
                         rows.append(row)
                         output.write_text(json.dumps(rows, indent=2, ensure_ascii=False) + "\n")
@@ -388,7 +500,17 @@ if __name__ == "__main__":
     parser.add_argument("--source", type=Path, required=True)
     parser.add_argument("--db-port", type=int, required=True)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument(
+        "--configuration", choices=[*CONFIGURATIONS, "gemini-groq"], default="ollama"
+    )
+    parser.add_argument("--repetitions", type=int, choices=(1, 3), default=1)
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO)
     logging.getLogger("httpx").setLevel(logging.WARNING)
-    run(args.source.resolve(), args.db_port, args.output)
+    run(
+        args.source.resolve(),
+        args.db_port,
+        args.output,
+        configuration=args.configuration,
+        repetitions=args.repetitions,
+    )
