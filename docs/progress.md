@@ -5,21 +5,66 @@
 ## Current status
 
 - **Current phase:** 6 (in progress)
-- **Last updated:** 2026-12-14
+- **Last updated:** 2026-12-17
 - **Current focus:** Hosted visitor demo verification and local workflow quality.
 - **Hosted demo:** [SupportMesh on Vercel](https://supportmesh-one.vercel.app/) is live with [the free Render API](https://supportmesh-api.onrender.com/v1/health) and the isolated Neon demo database. Gemini 4 Hydrogen is the primary model and Groq GPT-OSS 120B is the fallback. Live chat smoke passed. The broader provider benchmark remains pending. AWS deployment is on hold.
 - **Hosted agent setup:** [Visitor demo](https://supportmesh-one.vercel.app/demo) uses email and password sign-in and private policy search. Render is running revision `61ebe2e` with Gemini 4 Hydrogen primary and Groq GPT-OSS 120B fallback.
 
 ## Recent work
 
+- 2026-12-17 — Prepared a 21-second launch preview, poster and caption under `brag-output/`. The staged ShopNest chat uses the seeded backpack order O-5004 on day 15 against the 14-day return window. Hyperframes 0.8.91 with GSAP 3.13.0 passed browser checks with five scene grouping warnings. Ruff, formatting, Pyright and 119 fake-model tests passed with disposable PostgreSQL.
+
+- 2026-12-15: Removed obsolete Streamlit deployment instructions. Verified that the old console directories, package dependency, local installation, and Compose and Render service definitions are absent from the current project.
+
+- 2026-12-15: Removed eight superseded prompt versions, CSS for the retired workspace-key panel, and generated leftovers from the Streamlit console. Active prompts and legacy draft import still work. Ruff, Pyright, 119 fake-model tests, and the desktop and mobile Chrome smoke passed against disposable PostgreSQL.
+
 - 2026-12-14: Published scoped revision `61ebe2e` to the linked branch. Render deploy `dep-dcg0ksrt0ekc73fh2udg` went live and Vercel deployment `dpl_C9bqhbD7cj1ZLy2AHR5ieo1qDAhU` was promoted after staged signup, citations and quota persistence passed. Verified live signup, anonymous rejection, secure session cookies, the cited 14-day ShopNest and fictional 30-day private policy responses, the five-question minute limit, and rejection of question eleven with a midnight IST reset. Usage persisted across logout and login. Confirmed Gemini at startup and the existing Groq fallback and shared 50-question limit in Render settings. The live test did not force failover or exhaust the shared budget. Local Ollama readiness passed.
 - 2026-12-14: Started a local visitor review at `http://127.0.0.1:8000/demo` with Ollama `llama3.2:3b` and isolated Postgres container `supportmesh-visitor-preview` on port 55434. Readiness passed. Anonymous chat returned 401. A separate fictional visitor received the cited 14-day answer and signed out. Hosted services were unchanged.
+
 - 2026-12-14: Added email/password signup, seven-day sessions, one-time legacy import, a read-only ShopNest chat and private policy search in Phase 6. Revision `5b3aeac8f720` keeps drafts intact. The two modes share 10 questions per person and 50 overall per India day. PostgreSQL ranks private passages separately from ShopNest. TXT, Markdown, pasted text and text PDFs are supported. The approved packages are argon2-cffi 25.1.0, email-validator 2.4.0 and pypdf 7.3.1.
 - 2026-12-14: Ruff lint and formatting, Pyright and 119 fake-model tests passed against disposable Postgres with CI settings. Chrome at 1440px and 390px covered signup, citations, saved policies, sign-out, cooldown and the separate staff approval workflow. A cold local Ollama request timed out and a subsequent answer lacked source IDs. After clarifying the [structured response](https://docs.langchain.com/oss/python/langchain/models#structured-output) instructions, two local `llama3.2:3b` runs passed the 30-day private policy, 14-day ShopNest policy and missing-evidence checks. Provider doubles verified one fallback and 512-token caps. Hosted rollout, live provider checks and cold-start reliability remain unverified. LangGraph 1.2.24, LangChain 1.5.2, LangChain Core 1.8.5, langchain-ollama 1.2.0, langchain-google-genai 4.5.3, langchain-groq 1.2.1 and Pydantic 2.14.4.
 
+- 2026-12-11: Deployed adapter revision `b522014` on Render and enabled Gemini 4 Hydrogen with Groq GPT-OSS 120B fallback. Render and the Vercel proxy returned ready. Signed in to the public chat as a fictional customer and verified resolved tracking ticket `T-2ad2ea2c07b4` and policy ticket `T-49fc7c91b77f`. Both providers passed fictional tool and structured-output probes. A simulated Gemini SDK 429 exercised live Groq separately. Render log queries returned HTTP 503, leaving provider attribution for the browser replies unverified. Ruff, Pyright, and all 107 release tests passed with disposable pgvector.
+
 - 2026-12-10: Initialized the Neon Free `supportmesh-demo` database with PostgreSQL 16, pgvector 0.8.7, Alembic head `b7e0a33fa416`, four fictional customers, and 12 orders. Deployed Render's free `supportmesh-api` Blueprint at revision `9a34a13` and promoted Vercel after checking the four-file frontend upload, same-origin `/v1` readiness, and uncached API responses. The public browser smoke verified login, order `O-5001` tracking, and customer isolation. A staff approval resumed ticket `T-fe7441326bc3`, showed its ₹6,400.00 refund reference in the original customer chat, and produced exactly one sandbox refund row for `O-5002`.
 
-- 2026-12-09: Replaced Streamlit with the FastAPI Agent Workspace and compact customer chat. Added scoped worker and lead access, transactional handoff assignment, and a Chrome smoke for tracking, history, approvals, and staff replies. The scoped revision passed 104 Python tests, Ruff, Pyright, and the desktop and mobile Chrome smoke against disposable Postgres. The approved refund produced one ledger entry and one action receipt. Hosted deployment is pending.
+- 2026-12-10: Searched the signed-in Render Hobby workspace, including its Blueprints and workspace menu. No SupportMesh resource was listed. Prepared and reviewed an unsaved `SupportMesh` Blueprint from `codex/support-workspaces`, which plans one free `supportmesh-api` service. The Neon console required sign-in. No Render service or database was created.
+
+- 2026-12-10: Verified Vercel CLI sign-in and created and linked `supportmesh` in the Hobby workspace. Render's example hostname returned HTTP 404 with `x-render-routing: no-server`. The GitHub repository had no deployment record for another URL, and the Render dashboard required sign-in. The Vercel project awaits a verified Render API origin.
+
+- 2026-12-10: Configured Vercel to serve the existing workspace and proxy `/v1` to Render with caching disabled. The Vercel CLI build produced only the three browser assets and the API route. Ruff, Pyright, and all 109 tests passed against disposable Postgres. The previous Render example URL returned HTTP 404, and Vercel rejected the saved CLI login. Hosted deployment and Neon connectivity remain unverified.
+
+- 2026-12-09: Installed AWS CLI 2.43.5 and AWS's `aws-amplify` v3 skill for Codex. Verified the installer signature, Amplify Gen 3 commands, and Node.js 24.14.1 with npm 11.11.0. AWS identity and Amplify app listing report missing credentials. Amplify can serve the browser workspace, and the Python API needs its own runtime. No cloud resources were created. Ruff, Pyright, and all 109 tests passed against disposable Postgres.
+
+- 2026-12-09: Activated the local Gemini/Groq profile on port 8000. Gemini 3.5 Flash returned HTTP 504, so the profile uses Gemini 4 Hydrogen. Gemini and Groq passed live fictional tool and schema probes, and a simulated primary 429 reached live Groq. With Hydrogen as primary, a fictional damaged-item refund reached lead approval in 3.5 seconds on disposable Postgres and left the ledger unchanged. The local workspace and API readiness passed.
+
+- 2026-12-09: Prepared a private local API profile with Gemini 4 Hydrogen as primary and Groq GPT-OSS 120B as fallback. Verified settings precedence, separate fixture credentials, and both adapters' tool and schema bindings offline. All 109 fake-model tests passed against disposable Postgres. Live synthetic verification awaits free-tier credentials.
+
+- 2026-12-09: Verified the scoped frontend revision before push. The scoped revision passed 104 Python tests, Ruff, Pyright, and the desktop and mobile Chrome smoke against disposable Postgres. The approved refund produced one ledger entry and one action receipt.
+
+- 2026-12-09: Made the [Agent Workspace](http://127.0.0.1:8000/) the default frontend. Removed Streamlit from the app, lockfile, local environment, Compose, and Render Blueprint. Replaced the Streamlit widget tests with a Chrome smoke that covers prompt preview, paginated history, exact ₹6,400.05 approval, same-ticket staff replies, and a 390 px customer chat. All 109 Python tests passed, and the Chrome smoke passed against the built UID 999 container and disposable Postgres. Reloaded the idle local API and stopped the old UI listeners. Hosted deployment is pending.
+
+- 2026-12-09: Added the [Agent Workspace](http://127.0.0.1:8000/workspace/) with API readiness, team workload, conversation management, and a playground that shares its compact chat with the customer view. The browser uses the existing customer, worker, and lead APIs. In Chrome against fake models and disposable Postgres, verified tracking, lead rejection and same-ticket worker reply, a separate ₹6,400 approval with one ledger refund and receipt, cross-customer HTTP 404, and the 390 px chat. Ruff, formatting, Pyright, and 111 tests passed. Reloaded the idle local API and verified readiness and the workspace URL.
+
+- 2026-12-09: Compared the local SupportMesh workflow with [Tidio Lyro](https://help.tidio.com/articles/lyro-explained/). The benchmark points to complete answers, reliable approval routing, and critic latency as the first priorities. Follow-on proposals are an explicit customer handoff control, a staff playground that shows answer sources, and review of recurring unanswered questions. The local verification steps below remain the next action.
+
+- 2026-12-09: Backed up and reset the local demo database, cleared nine tickets and their history, and started the API and both consoles with six fresh customers and 16 orders. Ran 36 conversations on separate Postgres with Ollama `qwen3.5:9b` and the 60-second node deadline. The scorer counted 27/30 autonomous closures and 3/6 correct required staff routes, versus 27/30 and 6/6 on December 4. Manual review found that all three conditional cancellation replies left the customer's refund question unanswered, reducing complete autonomous resolutions to 24/30. Credit timed out in the critic 3/3 times. The ₹6,400 refund missed approval 3/3 times, once with a critic provider error and twice after citation objections. Zero unexpected ledger changes. First useful reply p50/p95 was 0.52/17.14 seconds among 30 scored replies. Full conversation settlement p95 was 103.84 seconds. [Benchmark transcripts](../evals/results/shopnest_portfolio_local_20261209.json)
+
+- 2026-12-09: Added local demo customers `C-9011` and `C-9012` with four orders `O-9501` through `O-9504`, line items, and shipments. Verified both customer sign-ins after the API restart. Chrome tracking ticket `T-8a5f68b2a842` resolved with the seeded shipment, and the second customer received HTTP 404 for that ticket. Read-only policy checks verified cancellation eligibility and both refund approval outcomes.
+
+- 2026-12-09: Updated the existing local database to Alembic head `b7e0a33fa416` and launched FastAPI with Ollama `qwen3.5:9b`. Opened the customer portal, IT support workspace, and API docs in Chrome. API readiness, both Streamlit health checks, customer ticket listing, and the staff dashboard returned HTTP 200.
+
+- 2026-12-08: Paused production work for a local improvement pass. Fixed accepted tickets getting stuck during model initialization so the original chat remains open for staff handoff. The lead's approval form now shows the action, order, and exact currency amount before the decision. A running local Streamlit and FastAPI walkthrough confirmed a single ₹6,400 refund and the matching receipt in the original chat. The 110 fake-model tests, Ruff, and Pyright passed.
+
+- 2026-12-08: Routed explicit delivery-credit requests for one order through deterministic triage and simplified the draft's shipping-policy claim. In targeted Qwen 3.5 9B checks, triage dropped from 10.8–31.0 seconds to 5–8 milliseconds. The baseline resolved 0/3 cases, the shorter draft resolved 0/3, and the compact-evidence and revised-citation variants each resolved 0/1. The last run hit the 60-second critic deadline. Every run handed off to staff with zero ledger changes. Delivery credit remains unsigned.
+
+- 2026-12-08: Set Groq GPT-OSS 120B and Gemini 4 Hydrogen as the public-demo production candidates, with Gemini Flash-Lite as the benchmark control. Reserved Bedrock Haiku 5.5 and Sonnet 5.5 for optional paid staging tests. Ruff, Pyright, and all 106 fake-model tests passed with disposable Postgres. [Provider qualification](deploy.md#hosted-model-staging-gate)
+
+- 2026-12-04: Documented the operator steps for Neon initialization, Render URLs and service secrets, staff roles, the optional GitHub deploy hook, and Gemini/Groq staging credentials. [Hosted setup](deploy.md#6-hosted-demo-setup-on-vercel-render-and-neon)
+
+- 2026-12-04: Added the portfolio comparison runner, separate hosted provider credentials, and deadline-aware fallback for provider timeouts, rate limits, and outages. The runner checks tool calls and structured responses before matched synthetic repeats. Hosted Gemini/Groq and the public Render smoke remain pending. LangGraph 1.2.24, LangChain 1.5.2, LangChain Core 1.8.5, langchain-google-genai 4.5.3, langchain-groq 1.2.1, and Pydantic 2.14.4 were used. [LangChain provider configuration](https://docs.langchain.com/oss/python/deepagents/profiles)
+- 2026-12-04: Three local Qwen 3.5 9B repetitions covered all 36 conversations at the existing 60-second node deadline. The agent autonomously resolved 27/30 eligible cases, routed 6/6 required staff cases correctly, and made zero unexpected writes. First useful reply p50/p95 was 0.52/20.62 seconds across the 33 cases with a useful reply or approval pause. Delivery credit hit the critic deadline 3/3 times and remains unsigned. [Local portfolio benchmark](../evals/results/shopnest_portfolio_local_20261204.json)
+- 2026-12-04: Added a light, chat-first Streamlit 1.67.0 customer portal and named worker/lead dashboards, with atomic least-open-ticket assignment. The running Playwright walkthrough verified customer issue options, a same-ticket worker reply, lead approval, and exactly one ₹6,400 sandbox refund. All 106 tests, Ruff, formatting, and Pyright passed. The built Docker image ran as UID 999 and loaded the light theme, API, and Groq adapter. Recorded the local walkthrough for the portfolio.
 
 - 2026-12-04: Compared 12 matched development conversations using local Qwen 3.5 9B and the 60-second node budget. The first candidate closed 7/10 eligible tickets autonomously versus 6/10 at baseline. The latest results by scenario, including targeted reruns after critic fixes, were 9/10 with both required staff routes correct, one avoidable handoff, and zero unexpected writes. The latest delivery-credit run timed out in the critic without issuing credit, so that workflow has no release sign-off. The live damaged-headphones walkthrough reached one ₹6,400 approval in 35.58 seconds with zero ledger changes before or after rejection. [Paired benchmark and retests](../evals/results/shopnest_autonomy_20261204.json).
 - 2026-12-04: Implemented scoped order lookup and customer selection, separate action consent, version-checked policy answers, compact critic evidence, and transactional settlement receipts. The damaged-headphones API scenario reached approval by item name. Changing order eligibility before approval prevented the refund, and two concurrent approvals for the same balance issued exactly one refund. All 101 checks passed in the fake-model pytest suite, with Ruff and Pyright green. LangGraph 1.2.24, LangChain 1.5.2, langchain-ollama 1.2.0, and Pydantic 2.14.4 were used. [Graph API](https://docs.langchain.com/oss/python/langgraph/graph-api) [Structured output](https://docs.langchain.com/oss/python/langchain/structured-output).
@@ -45,11 +90,39 @@
 
 ## Next action
 
-Continue the matched hosted provider qualification. Validate live fallback in an isolated environment.
+After preview approval, export the launch MP4, apply the poster to frame zero and verify picture and sound.
 
-Repeat the matched live Qwen suite to check transaction stability, particularly the delivery-credit critic deadline, before enabling the revised write workflows in a deployment. Configure Neon and Render for the hosted sandbox smoke test and verify customer and staff sign-in against that deployment. After separate approval of the hosted model and spend cap, benchmark the staging scenarios in [the deployment runbook](deploy.md#hosted-model-staging-gate) before setting production rollout targets.
+Continue the matched hosted provider qualification after the visitor release.
+The production smoke uses synthetic data and normal provider routing. Validate
+live fallback behavior separately in an isolated environment.
+
+1. Profile the local delivery-credit critic with the verified evidence and measure
+   model decoding time and verdict quality before changing prompts or routing.
+   Require 3/3 correct credit receipts with matching customer replies. Exercise
+   tracking, cancellation, damaged-item refunds, policy questions, and handoff
+   against the same ownership and consent rules.
+2. Walk through the workspace with the local Ollama configuration on desktop
+   and a narrow viewport. Check how users find an existing ticket, continue a
+   clarification, and review a proposed refund before approving or rejecting it.
+3. Reproduce the high-value refund critic failures and the incomplete
+   cancellation-refund answer from the December 9 benchmark. Repeat the
+   matched cases after fixes with fresh fixtures and the same 60-second node
+   deadline. Compare complete answers, staff outcomes, latency, and ledger changes.
+4. Reproduce interrupted queued work and approval resume across an API restart.
+   Verify that staff can pick up interrupted cases and that existing receipts are
+   reconciled exactly once. Return to provider qualification after a local review.
+5. Run the matched synthetic provider matrix with Gemini 4 Hydrogen and Groq
+   GPT-OSS 120B. Include a forced transient failure during a resolver tool
+   conversation before treating the hosted smoke test as full provider qualification.
+
+For later hosted smoke tests, use an unused fictional refund fixture. The
+initial deployed smoke settled the refundable balance on `O-5002`.
 
 ## Phase checklist
+
+- [x] Phase 6 visitor authentication, policy retrieval and shared quota checks on local fixtures
+- [x] Hosted visitor release
+- [ ] Broader hosted provider qualification
 
 ### Phase 0: Scaffold and tooling
 - [x] Repo layout, `pyproject.toml`, uv, Ruff, Pyright, pytest
@@ -99,14 +172,16 @@ Repeat the matched live Qwen suite to check transaction stability, particularly 
 - [x] README results table filled with run links
 
 ### Phase 6: Console, hardening, deploy
+- [x] Customer chat and scoped ticket history, worker assignment, lead approvals, and same-ticket staff replies
 - [x] Homepage and private agent setup with Q&A resources, sample lookups, and a rate-limited preview verified locally
 - [x] Hosted sign-up, FAQ evidence, both sample lookups, and rate-limit recovery verified in Chrome
-- [x] Customer portal with scoped ticket history and IT support workspace with shared queue, approval decisions, and same-ticket handoff
 - [x] Non-root runtime image serving the browser workspace and API, Compose services, health check, Render Blueprint, and deploy hook
 - [x] README pitch, architecture, results, quickstart and limitations sections
-- [ ] Hosted demo + smoke test
+- [x] Hosted Vercel, Render, and Neon demo plus browser smoke test
 - [ ] Security checklist fully verified in CI and on the hosted demo
-- [ ] Demo recording
+- [x] Local portfolio walkthrough recording
+- [x] SupportMesh launch preview, poster and share copy
+- [ ] Approved launch MP4 with poster as first frame
 
 #### Phase 6 security checklist
 - [x] API key and separate approver-token checks, rate limit and message cap covered by existing API security tests
@@ -129,6 +204,7 @@ Repeat the matched live Qwen suite to check transaction stability, particularly 
 | 2026-11-30 | Phase 5 comparisons use the deterministic fake LLM and fake embeddings | Runs finish in seconds without paid calls; results are harness checks, not claims about a real model |
 | 2026-12-01 | Phase 6 hosting target is Render + Neon, using free plans | Selected by the human; deployment remains opt-in via Render secrets and no paid provider is configured |
 | 2026-12-01 | Render demo defaults to fake LLM and embeddings with a 50-ticket daily cap | Avoids paid model calls until the human selects a provider and configures a spend limit |
+| 2026-12-09 | Serve the frontend from FastAPI on the same origin as the ticket APIs | Replaces the separate console services with one runtime and keeps browser access scoped by the existing credentials |
 
 Seeded decisions awaiting human input (see `docs/design.md` §10): default model for local dev, hosted model if desired, embedding model, and MCP stretch in or out. Hosting choice A is resolved.
 
@@ -145,6 +221,9 @@ Record the exact versions the agent actually installed and the docs it relied on
 | fastapi | 0.165.0 | |
 | streamlit | 1.67.0 | Historical Phase 6 console, retired |
 | uv | 0.12.1 | Lockfile and container build |
+| AWS CLI / Amplify skill | 2.43.5 / v3 | [Amplify Gen 3 setup](https://docs.aws.amazon.com/amplify/latest/userguide/deploy-with-ai-agents.md) |
+| Vercel CLI / Node.js | 58.9.0 / 24.14.1 | [Programmatic Vercel configuration](https://vercel.com/docs/project-configuration/vercel-ts) |
+| Neon CLI / hosted pgvector | 9.15.3 / 0.8.7 | Hosted database runs PostgreSQL 16 |
 | sqlalchemy | 2.1.9 | |
 | pgvector (extension) | pg16 (`pgvector/pgvector:pg16`) | Python `pgvector==0.5.1` |
 | langchain-ollama / ollama | 1.2.0 / 0.6.3 | Verified against installed adapter and client |

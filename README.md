@@ -89,6 +89,16 @@ APP_ENV=ci LLM_PROVIDER=fake LLM_MODEL=fake EMBEDDING_PROVIDER=fake uv run pytho
 APP_ENV=ci LLM_PROVIDER=fake LLM_MODEL=fake EMBEDDING_PROVIDER=fake uv run python -m evals.run --system no_gate --split test
 ```
 
+## Portfolio benchmark
+
+Three local Qwen 3.5 9B runs covered the same 12 fictional conversations with
+fresh fixtures. Qwen resolved 27 of 30 eligible cases autonomously and routed
+all six required staff cases correctly. The median first useful reply arrived
+in 0.52 seconds, with a p95 of 20.62 seconds across the 33 cases that supplied
+one. That measurement includes deterministic routes and 0.5-second polling.
+The critic timed out on all three delivery-credit requests. No unexpected
+writes occurred. [Local results](evals/results/shopnest_portfolio_local_20261204.json) · [Benchmark runbook](docs/deploy.md#shopnest-portfolio-benchmark)
+
 ## Quickstart
 
 Prerequisites: Python 3.12, [uv](https://docs.astral.sh/uv/), Docker, and either Ollama (local models) or an API key for a hosted model.

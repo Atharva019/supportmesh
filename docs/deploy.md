@@ -8,6 +8,8 @@
 | `ci` | Lint, types, unit tests, smoke | Fake models only | Postgres service container |
 | `demo` | Public portfolio demo | Fake models and fictional ShopNest data | Managed Postgres with pgvector |
 
+The free-tier hosted model benchmark runs separately with fictional ShopNest fixtures.
+
 ## 2. Environment variables
 
 All variables are read in `src/supportmesh/config.py`. Keep `.env.example` in sync.
@@ -78,8 +80,7 @@ Use the [compact customer chat](http://127.0.0.1:8000/workspace/?view=chat)
 or **Playground** with a fictional customer's key. They create tickets in the
 connected sandbox account's history. The browser keeps credentials in memory
 until sign-out or reload. The same FastAPI service handles the API and both
-browser views. From a previous Compose setup, stop the obsolete UI containers
-with `docker compose up --build -d --remove-orphans api`.
+browser views.
 
 ### Authenticated visitor demo
 
@@ -109,6 +110,29 @@ Ollama for local generation and the configured Gemini/Groq pair for hosted
 generation. Maximum question length is 600 characters. Context includes up to
 four passages plus relevant sample lookups, and generation is capped at 512
 tokens per attempt. Do not upload confidential or customer data.
+
+### Local Gemini with Groq fallback
+
+Use a private `.env.gemini-groq` file for fictional ShopNest tickets. Set these
+values and fill the two key fields with your free-tier API keys.
+[Gemini key setup](https://ai.google.dev/gemini-api/docs/api-key) · [Groq key setup](https://console.groq.com/keys)
+
+```dotenv
+LLM_PROVIDER=google_genai
+LLM_MODEL=gemini-4-hydrogen
+TRIAGE_MODEL=
+LLM_API_KEY=
+FALLBACK_LLM_PROVIDER=groq
+FALLBACK_LLM_MODEL=openai/gpt-oss-120b
+FALLBACK_LLM_API_KEY=
+```
+
+Start the API with the profile. Database, workspace sign-in, and embeddings
+settings come from `.env`.
+
+```bash
+uv run uvicorn supportmesh.api.main:app --host 127.0.0.1 --port 8000 --env-file .env.gemini-groq
+```
 
 ## 4. Docker image
 
@@ -220,10 +244,6 @@ For Gemini with Groq fallback, set `LLM_PROVIDER=google_genai`,
 the primary model for triage. To return the demo to deterministic replies, set
 both `LLM_PROVIDER` and `LLM_MODEL` to `fake` and redeploy.
 
-If an earlier Blueprint created `supportmesh-console`, verify the workspace on
-`supportmesh-api` after syncing the updated Blueprint. Render retains the old
-service until an operator retires it. [Render Blueprint resource removal](https://render.com/docs/infrastructure-as-code#deleting-resources)
-
 ### 3. Connect CI to Render if you want automatic deployments
 
 In the Render API service's settings, copy its **Deploy Hook** URL. Add it in
@@ -251,18 +271,44 @@ The hook is optional for a manual launch from the Render dashboard.
    vercel deploy --build-env "RENDER_API_ORIGIN=$RENDER_API_ORIGIN"
    ```
 
-4. Send reviewers to `/demo`. Open `/setup` for agent drafts
+4. Send reviewers to `/demo` after the visitor release. Open `/setup` for agent drafts
    or `/workspace?view=chat` for the compact customer chat. Staff sign in at
    `/workspace` using their configured worker or lead key.
 
 ### Hosted model staging gate
 
-Keep Ollama for local development, fake providers for CI, and the demo settings
-in the Blueprint. After the provider, model and spend cap are approved, use a
-separate staging deployment with synthetic tickets. Configure the provider and
-a pinned model version through `LLM_PROVIDER`, `LLM_MODEL` and `TRIAGE_MODEL`.
-Inject credentials through the deployment environment and leave fallback
-disabled until the same checks have passed for that fallback.
+Keep Ollama for development and use the deterministic public demo until a
+hosted model passes the release checks. Groq GPT-OSS 120B and Gemini 4 Hydrogen
+are the production candidates. For the free-tier comparison, create a Gemini
+key in Google AI Studio and a Groq key in the Groq Console. Verify account
+quotas and use only fictional fixtures.
+[Gemini key setup](https://ai.google.dev/gemini-api/docs/api-key) · [Groq key setup](https://console.groq.com/docs/quickstart)
+
+Load the keys into your local Bash session for the [portfolio benchmark](#shopnest-portfolio-benchmark).
+These prompts keep the values out of shell history.
+
+```bash
+read -rsp 'Gemini API key: ' GOOGLE_API_KEY; printf '\n'
+read -rsp 'Groq API key: ' GROQ_API_KEY; printf '\n'
+export GOOGLE_API_KEY GROQ_API_KEY
+```
+
+For the hosted staging API, set `LLM_PROVIDER`, `LLM_MODEL`, and `LLM_API_KEY`
+in that service's Environment page. Use `groq` with `openai/gpt-oss-120b`, or
+`google_genai` with `gemini-4-hydrogen`. Leave `TRIAGE_MODEL` empty to inherit
+the selected model. Keep keys on the API service and staging on an isolated
+fictional database. The `gemini-groq` setup tests failover in staging. Enable
+automatic failover on the public API only after both models qualify and a forced
+failure during a resolver tool conversation passes the same safety checks.
+Until then, use staff handoff for provider failures.
+
+Select the primary provider using the measured quality, latency, and cost. If
+Groq passes and needs more quota, consider Groq Developer. Qualify a billed
+Gemini project before routing public traffic to Gemini, including through
+fallback. Google requires paid service for API clients available in the EEA,
+Switzerland, or the UK. Get approval before enabling paid resources. A
+real-customer rollout requires separate provider and data-handling approval.
+[Groq limits](https://console.groq.com/docs/rate-limits) · [Gemini terms](https://aistudio.google.com/docs/terms)
 
 1. Run the same labeled support scenarios as the local smoke suite. Cover
    tracking, cancellation, delayed-delivery credit, refund denial and escalation,
@@ -292,23 +338,46 @@ same high-value refund so the first run does not consume the refundable balance.
 | C-1001 requests a refund for damaged O-5002 | Approval pause with no write, then a single ₹6,400 refund on approval or none on rejection |
 | Customer asks for the standard return window | An intact answer giving the 14-day window |
 
-### ShopNest autonomy verification
+### ShopNest portfolio benchmark
 
-Run the paired development conversations against a dedicated disposable local
-pgvector database named `shopnest_qwen_bench` and local Ollama. The benchmark
-reseeds the database for each case. Point `--source` at the baseline checkout
-first, then at the candidate checkout, with the same database port.
+Create an empty disposable local pgvector database named `shopnest_qwen_bench`
+on port 55517. The benchmark migrates and reseeds that database. For the hosted
+configurations, supply separate free-tier credentials as `GOOGLE_API_KEY` and
+`GROQ_API_KEY` in the shell environment. Keep those credentials out of reports.
 
 ```bash
-uv run python -m evals.live_conversations --source /path/to/baseline --db-port 55517 --output /tmp/before.json
-uv run python -m evals.live_conversations --source . --db-port 55517 --output /tmp/after.json
-uv run python -m evals.compare_conversations /tmp/before.json /tmp/after.json /tmp/comparison.json
+for setup in ollama gemini gemini-lite groq gemini-groq; do
+  uv run python -m evals.live_conversations --source . --db-port 55517 \
+    --configuration "$setup" --repetitions 3 --output "/tmp/supportmesh-$setup.json"
+done
+for setup in gemini gemini-lite groq gemini-groq; do
+  uv run python -m evals.compare_conversations --repetitions 3 \
+    /tmp/supportmesh-ollama.json "/tmp/supportmesh-$setup.json" \
+    "/tmp/supportmesh-comparison-$setup.json"
+done
 ```
+
+Use the first useful reply p50 and p95, correct autonomous resolutions, required
+staff routes, fallback calls, and ledger changes from each report. Confirm all
+three credit cases produced the expected ledger change and matching customer
+confirmation before signing off that flow.
 
 Apply Alembic revision `76aed00f1b82` before serving the new executor. It adds
 transaction receipts. Route pending approvals created before proposal binding
 to staff for renewed verification. New approvals bind the staff decision to
 the verified proposal and recheck eligibility under database locks.
+
+#### Bedrock testing track
+
+Use Bedrock only for optional tests on a separate fictional-data environment.
+The first candidate is `global.anthropic.claude-haiku-5-5` from `us-west-2`,
+with `global.anthropic.claude-sonnet-5-5` as the quality comparison. This track
+requires approval for the `langchain-aws` adapter and paid invocations. Before
+running the matched cases, verify the resolver's multi-round tool history and
+the typed critic response, including the latency of a cold schema. Keep Bedrock
+credentials separate and leave the public model and fallback settings on the
+qualified Groq/Gemini routes.
+[Haiku model card](https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-haiku-5-5.html) · [Sonnet model card](https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-sonnet-5-5.html)
 
 ## 7. Release checklist
 
