@@ -39,7 +39,7 @@ a { color: inherit; }
 .hero { display: grid; grid-template-columns: 1.04fr 1fr; align-items: center; gap: clamp(2rem, 5vw, 5rem); padding-block: clamp(3.25rem, 7vw, 6rem); }
 .hero h1 { font-size: clamp(2.75rem, 5.75vw, 5.45rem); font-weight: 780; line-height: .99; letter-spacing: -.077em; max-width: 11.2ch; }
 .hero-copy > p { font-size: clamp(1rem, 1.5vw, 1.16rem); color: var(--muted); margin-top: 1.6rem; max-width: 47ch; }
-.hero-actions, .form-actions, .key-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .65rem; }
+.hero-actions, .form-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .65rem; }
 .hero-actions { margin-top: 1.8rem; }
 .example { border: 1px solid #d9cdef; border-radius: 20px; background: var(--lilac); box-shadow: 0 14px 36px #3f2c7715; overflow: hidden; }
 .example figcaption { display: flex; justify-content: space-between; align-items: center; gap: .5rem; padding: 1rem 1.2rem; border-bottom: 1px solid #d9cdef; color: #483b62; font-weight: 700; font-size: .88rem; }
@@ -69,7 +69,7 @@ a { color: inherit; }
 .skip:focus { width: auto; height: auto; clip-path: none; padding: .6rem; background: var(--paper); z-index: 2; }
 .setup-main { padding-block: clamp(1.4rem, 4vw, 3.3rem); }
 .access-card { width: min(100%, 490px); border: 1px solid var(--line); border-radius: 18px; margin-inline: auto; padding: clamp(1.25rem, 4vw, 2.3rem); background: white; }
-.access-card p, .setup-step > p, .key-panel p { color: var(--muted); margin-top: .55rem; }
+.access-card p, .setup-step > p { color: var(--muted); margin-top: .55rem; }
 .access-card .text-link { display: inline-block; margin-top: 1.2rem; }
 .setup h1 { font-size: clamp(2rem, 4vw, 3.4rem); letter-spacing: -.055em; }
 .studio-heading { display: flex; align-items: center; justify-content: space-between; gap: .8rem; margin-bottom: 1.4rem; }
@@ -79,11 +79,8 @@ a { color: inherit; }
 .step-nav { display: grid; gap: .35rem; }
 .step-nav a { display: flex; align-items: center; gap: .6rem; border-radius: 8px; padding: .55rem .6rem; color: var(--muted); text-decoration: none; font-weight: 670; }
 .step-nav a[aria-current], .step-nav a:hover { color: var(--purple); background: var(--lilac); }
-.step-content, .key-panel { border: 1px solid var(--line); border-radius: 14px; background: white; padding: clamp(1rem, 3vw, 1.9rem); min-width: 0; overflow-wrap: anywhere; }
-.step-content h2, .key-panel h2 { font-size: clamp(1.35rem, 2.5vw, 2rem); letter-spacing: -.035em; }
-.key-panel { margin-bottom: 1.25rem; background: #f8f5ff; }
-.key-actions { margin-top: .75rem; }
-.key-actions input { width: min(100%, 365px); }
+.step-content { border: 1px solid var(--line); border-radius: 14px; background: white; padding: clamp(1rem, 3vw, 1.9rem); min-width: 0; overflow-wrap: anywhere; }
+.step-content h2 { font-size: clamp(1.35rem, 2.5vw, 2rem); letter-spacing: -.035em; }
 .setup form { display: grid; gap: .55rem; margin-top: 1.2rem; }
 .setup form > label { font-weight: 650; }
 .setup input:not([type="checkbox"]), .setup select, .setup textarea { width: 100%; padding: .62rem .7rem; color: inherit; font: inherit; border: 1px solid #a49ab6; border-radius: 7px; background: white; }

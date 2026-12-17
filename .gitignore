@@ -10,8 +10,12 @@ build/
 .venv/
 venv/
 
+# Vercel local project settings
+.vercel/
+
 # Environment variables — NEVER commit
 .env
+.env.gemini-groq
 
 # IDE
 .vscode/
