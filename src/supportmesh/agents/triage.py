@@ -65,19 +65,26 @@ def _deterministic_triage(text: str) -> TriageOutput | None:
         intent = eligibility
     elif tracking_question(text) and re.search(r"\bO-\d+\b", text, re.I):
         intent = Intent.ORDER_STATUS
-    elif requested_action(text) == "issue_refund" and _DAMAGE_REPORT.search(text):
+    elif (action := requested_action(text)) == "issue_refund" and _DAMAGE_REPORT.search(text):
         return TriageOutput(
             intent=Intent.DAMAGED_ITEM,
             request_kind="action",
             urgency="medium",
             sentiment="negative",
         )
-    elif requested_action(text) == "cancel_order":
+    elif action == "cancel_order":
         return TriageOutput(
             intent=Intent.CANCEL_ORDER,
             request_kind="action",
             urgency="medium",
             sentiment="neutral",
+        )
+    elif action == "issue_credit" and len(set(re.findall(r"\bO-\d+\b", text.upper()))) == 1:
+        return TriageOutput(
+            intent=Intent.SHIPPING_DELAY,
+            request_kind="action",
+            urgency="medium",
+            sentiment="negative",
         )
     else:
         return None

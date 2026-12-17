@@ -85,9 +85,8 @@ def order_action(
         )
     elif policy_document:
         reply = (
-            "ShopNest's Shipping Delays and Goodwill Credit Policy (policy-shipping) offers "
-            "a one-time ₹100 credit for active orders more than five days late. "
-            f"I checked order {order.order_id} and can submit your credit request."
+            f"ShopNest's shipping policy ({policy_document}) offers a goodwill credit for "
+            f"eligible late deliveries. I can submit your request for order {order.order_id}."
         )
     else:
         reply = (

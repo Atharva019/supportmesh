@@ -26,6 +26,48 @@ def test_direct_action_and_single_topic_policy_routing() -> None:
     assert reviewed_section("What is the return window for a Diwali sale item?") is None
 
 
+def test_explicit_late_credit_for_one_order_has_deterministic_triage() -> None:
+    from supportmesh.agents.triage import _deterministic_triage
+
+    result = _deterministic_triage(
+        "My Electric Kettle from order O-5008 is a week late. "
+        "Can I get the late-delivery goodwill credit?"
+    )
+    assert result is not None
+    assert result.intent == Intent.SHIPPING_DELAY and result.request_kind == "action"
+    assert _deterministic_triage("Can I get a goodwill credit?") is None
+    assert _deterministic_triage("My order O-5008 is late. Don't issue a credit.") is None
+
+
+def test_delivery_credit_draft_cites_policy_without_claiming_the_order_delay() -> None:
+    from datetime import UTC, datetime, timedelta
+
+    from supportmesh.agents.order_resolution import order_action
+    from supportmesh.tools.schemas import OrderInfo
+
+    now = datetime.now(UTC)
+    order = OrderInfo(
+        order_id="O-5008",
+        customer_id="C-1003",
+        status="shipped",
+        placed_at=now - timedelta(days=10),
+        estimated_delivery_at=now - timedelta(days=7),
+        total_paise=150_000,
+    )
+    resolution = order_action(
+        Intent.SHIPPING_DELAY, order, "C-1003", policy_document="policy-shipping"
+    )
+    expected_reply = (
+        "ShopNest's shipping policy (policy-shipping) offers a goodwill credit for eligible "
+        "late deliveries. I can submit your request for order O-5008."
+    )
+    assert resolution.draft_reply == expected_reply
+    assert resolution.proposed_actions[0].amount_paise == 10_000
+    assert resolution.cited_doc_ids == ["policy-shipping"]
+    without_policy = order_action(Intent.SHIPPING_DELAY, order, "C-1003")
+    assert without_policy.cited_doc_ids == []
+
+
 @pytest.mark.asyncio
 async def test_only_reviewed_policy_text_can_skip_model_verification() -> None:
     from datetime import date
