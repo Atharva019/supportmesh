@@ -299,6 +299,8 @@ submit("#test-form",async()=>{
   showStatus();
 });
 
+// Keep only the topic in this tab. Never replay a transcript into policy search.
+let delayedShipment = false;
 submit("#chat-form",async()=>{
   if (retryAt>Date.now() || !usage?.remaining || !usage.shared_remaining) return;
   const question = $("#question").value.trim();
@@ -308,7 +310,12 @@ submit("#chat-form",async()=>{
   log.scrollTop = log.scrollHeight;
   $("#question").value = "";
   showStatus("Checking ShopNest policies and order details…");
-  const result = await ask("/demo/chat",question);
+  const followUp = delayedShipment && /\b(demo-1001|transit|stuck|tracking|scans?|out for delivery|at the hub|unchanged|no updates?|hasn.t moved|credit|compensation)\b/i.test(question);
+  const context = "Delayed delivery follow-up: ";
+  const query = followUp && context.length + question.length <= 600 ? context + question : question;
+  const result = await ask("/demo/chat",query);
+  delayedShipment = /\b(late|delayed|delay|overdue)\b/i.test(query)
+    && /\b(order|shipment|delivery|package|parcel|shipping|demo-1001)\b/i.test(query);
   const reply = node("article",result.reply,"answer");
   const sources = evidence(result);
   if (sources.length) {

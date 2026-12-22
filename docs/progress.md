@@ -12,6 +12,8 @@
 
 ## Recent work
 
+- 2026-12-22 — Updated visitor preview prompt v3 and added delivery-delay clarification, tab-local shipment follow-ups and verified tool or exact FAQ fallback on model errors. Ollama llama3.2:3b initially invented a credit payout. The tested delay and single matching credit policy now use deterministic replies. Other model replies can still miss empathy. Ruff, formatting, Pyright, 121 default tests and desktop/mobile Chrome passed on disposable pgvector. Four focused tests passed again after wording edits. LangGraph 1.2.24, LangChain 1.5.2, Core 1.8.5 and langchain-ollama 1.2.0 unchanged. Local only.
+
 - 2026-12-17 — Prepared a 21-second launch preview, poster and caption under `brag-output/`. The staged ShopNest chat uses the seeded backpack order O-5004 on day 15 against the 14-day return window. Hyperframes 0.8.91 with GSAP 3.13.0 passed browser checks with five scene grouping warnings. Ruff, formatting, Pyright and 119 fake-model tests passed with disposable PostgreSQL.
 
 - 2026-12-15: Removed obsolete Streamlit deployment instructions. Verified that the old console directories, package dependency, local installation, and Compose and Render service definitions are absent from the current project.
@@ -89,6 +91,8 @@
 - 2026-12-01: Diagnosed console 429s: the previous 3-second fragment made 40 status/trace requests per minute against a 20-request API-key limit. Changed polling to 12 seconds (about 10 requests/minute). Verified local development uses Ollama `qwen3.5:9b`, not Gemini.
 
 ## Next action
+
+Verify visitor follow-ups and model failures with fictional data during hosted qualification. Check provider error types before attributing the intermittent outage.
 
 After preview approval, export the launch MP4, apply the poster to frame zero and verify picture and sound.
 
@@ -172,6 +176,7 @@ initial deployed smoke settled the refundable balance on `O-5002`.
 - [x] README results table filled with run links
 
 ### Phase 6: Console, hardening, deploy
+- [x] Local visitor delivery clarification, tracking follow-ups and preview failure regressions
 - [x] Customer chat and scoped ticket history, worker assignment, lead approvals, and same-ticket staff replies
 - [x] Homepage and private agent setup with Q&A resources, sample lookups, and a rate-limited preview verified locally
 - [x] Hosted sign-up, FAQ evidence, both sample lookups, and rate-limit recovery verified in Chrome

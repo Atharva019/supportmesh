@@ -14,10 +14,8 @@ from supportmesh.api.documents import count_documents, lock_workspace
 from supportmesh.api.visitors import Account, browser_request, digest, limit, reserve_question
 from supportmesh.db.models import AgentDraft, Visitor
 from supportmesh.kb.visitor_search import search
-from supportmesh.observability import get_logger
 
 router = APIRouter(tags=["agent setup"], dependencies=[Depends(browser_request)])
-logger = get_logger(__name__)
 
 
 class Claim(BaseModel):
@@ -131,11 +129,7 @@ async def preview(
         await reserve_question(account, request, session, settings)
         evidence = await search(session, question, draft=None if shopnest else account.draft_id)
         await session.commit()
-        try:
-            return await answer_preview(draft, question, settings, evidence)
-        except Exception as exc:
-            logger.warning("Agent preview failed", extra={"error_type": type(exc).__name__})
-            raise HTTPException(503, "The agent is unavailable. Try again shortly.") from None
+        return await answer_preview(draft, question, settings, evidence)
 
 
 @router.post("/demo/chat")

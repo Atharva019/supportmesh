@@ -97,12 +97,12 @@ try {
   }
   const email = crypto.randomUUID()+"@example.org";
   const password = crypto.randomUUID();
-  async function login() {
+  async function login(address = email) {
     await run((address,pw)=>{
       document.querySelector("#email").value = address;
       document.querySelector("#password").value = pw;
       document.querySelector("#signup-form").requestSubmit();
-    },email,password);
+    },address,password);
     await until(()=> !document.querySelector("#demo")?.hidden && document.querySelector("#balance")?.textContent);
   }
   async function capture(name) {
@@ -110,6 +110,17 @@ try {
     const shot = await cdp("Page.captureScreenshot",{format:"png",captureBeyondViewport:true});
     await writeFile("/tmp/sm-"+name+".png",Buffer.from(shot.data,"base64"));
   }
+  await login(crypto.randomUUID()+"@example.org");
+  await submitText("#question", "My order is 15 days late. What happened?", "#chat-form");
+  await until(()=>document.querySelector("#messages .answer:last-child")?.textContent.includes("latest tracking"));
+  await submitText("#question", "Still in transit", "#chat-form");
+  await until(()=>document.querySelector("#messages .answer:last-child")?.textContent.includes("trace the parcel"));
+  await submitText("#question", "DEMO-1001", "#chat-form");
+  await until(()=>document.querySelector("#messages .answer:last-child")?.textContent.includes("Parcel Post"));
+  await click("#sign-out");
+  await until(()=>document.querySelector("#access") && !document.querySelector("#access").hidden);
+  await cdp("Page.navigate", {url: origin + "/demo"});
+  await until(()=>location.hash !== "#sign-in" && document.querySelector("#signup-form") && !document.querySelector("#access").hidden);
   await login();
   await capture("desktop");
   assert.match(await run(()=>document.querySelector("#balance").textContent),/10 of 10/);
