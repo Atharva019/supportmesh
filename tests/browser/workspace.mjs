@@ -146,6 +146,8 @@ try {
   await click("#save-resource");
   await until(() => document.querySelector("#resource-list li")?.innerText.includes("45 days"));
   await click('[data-step="tools"]');
+  await click('[value="gmail_search"]');
+  await click('[value="excel_inventory"]');
   await click('[value="get_shipment_status"]');
   await click('#tools-form [type="submit"]');
   await until(() => location.hash === "#test");
@@ -162,7 +164,14 @@ try {
   assert.match(await run(() => document.querySelector("#test-evidence").innerText), /Shipment tracking/);
   await until(()=>!document.querySelector("#run-test").disabled);
   const testLimit = await run(() => Number(document.querySelector("#test-limit").textContent));
-  for (let attempt = 3; attempt <= testLimit; attempt++) {
+  for (const [index, name, detail] of [[2, "Gmail", "address correction"], [3, "Microsoft Excel", "12 Canvas Daypacks"]]) {
+    await click(`#test-examples button:nth-child(${index})`);
+    await click("#run-test");
+    await until(() => !document.querySelector("#sign-out").disabled);
+    assert.equal(await run(() => document.querySelector("#test-evidence").innerText), "Tool · " + name);
+    assert((await run(() => document.querySelector("#reply-text").innerText)).includes(detail));
+  }
+  for (let attempt = 5; attempt <= testLimit; attempt++) {
     await click("#run-test");
     await until(() => !document.querySelector("#sign-out").disabled);
   }
@@ -183,6 +192,10 @@ try {
   await until(() => document.querySelector("#resource-list li"));
   assert(await run(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth));
   await capture("knowledge");
+  await click('[data-step="tools"]');
+  await until(() => !document.querySelector("#tools").hidden);
+  assert.equal(await run(() => document.querySelectorAll("#tools-form input").length), 6);
+  assert(await run(() => document.documentElement.scrollWidth <= innerWidth));
   await click("#switch-view");
   await until(()=>!document.querySelector("#demo").hidden);
   await capture("mobile");

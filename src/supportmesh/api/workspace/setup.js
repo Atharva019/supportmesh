@@ -1,6 +1,9 @@
 const $ = (selector) => document.querySelector(selector);
 const steps = ["agent", "resources", "tools", "test"];
-const tools = {lookup_order: "Order lookup", get_shipment_status: "Shipment tracking"};
+const toolInputs = document.querySelectorAll('[name="tool"]');
+const tools = Object.fromEntries(Array.from(toolInputs, input =>
+  [input.value, input.closest("label").querySelector("strong").textContent]
+));
 let documents = [];
 let replacement;
 let usage;
@@ -90,7 +93,7 @@ function renderDraft() {
   $("#studio-name").textContent = workspace.workspace_name;
   $("#agent-name").value = draft.agent_name;
   $("#agent-tone").value = draft.tone;
-  for (const checkbox of document.querySelectorAll('[name="tool"]')) {
+  for (const checkbox of toolInputs) {
     checkbox.checked = draft.tools.includes(checkbox.value);
   }
   const items = draft.resources.map((resource, index) => {
@@ -126,8 +129,9 @@ function renderDraft() {
   $("#import").hidden = Boolean(draft.revision || documents.length);
   const prompts = [];
   if (draft.resources.length) prompts.push(["Try first FAQ", draft.resources[0].question]);
-  if (draft.tools.includes("lookup_order")) prompts.push(["Look up sample order", "What is in order DEMO-1001?"]);
-  if (draft.tools.includes("get_shipment_status")) prompts.push(["Track sample order", "Track DEMO-1001"]);
+  for (const input of toolInputs) {
+    if (input.checked) prompts.push([tools[input.value], input.dataset.example]);
+  }
   $("#test-examples").replaceChildren(...prompts.map(([label, question]) =>
     button(label, () => {
       $("#test-question").value = question;

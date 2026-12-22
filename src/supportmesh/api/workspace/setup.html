@@ -119,16 +119,38 @@
             <a class="text-link" href="#tools">Continue to tools <span aria-hidden="true">↗</span></a>
           </section>
           <section id="tools" class="setup-step" hidden aria-labelledby="tools-title">
-            <h2 id="tools-title">Tools</h2><p>Choose which read-only lookups can run against the sample order DEMO-1001.</p>
+            <h2 id="tools-title">Tools</h2><p>Choose what your agent can look up for DEMO-1001. These read-only demos use fictional records. No accounts are connected.</p>
             <form id="tools-form">
-              <label class="tool-option"><input type="checkbox" name="tool" value="lookup_order"><span><strong>Order lookup</strong><small>Read the sample order’s items and status.</small></span></label>
-              <label class="tool-option"><input type="checkbox" name="tool" value="get_shipment_status"><span><strong>Shipment tracking</strong><small>Read the sample carrier and tracking status.</small></span></label>
+              <label class="tool-option">
+                <input type="checkbox" name="tool" value="gmail_search" data-example="What does the latest email for DEMO-1001 say?">
+                <span><strong>Gmail</strong><small>Find the latest customer email.</small></span>
+              </label>
+              <label class="tool-option">
+                <input type="checkbox" name="tool" value="excel_inventory" data-example="How many units are in stock for DEMO-1001?">
+                <span><strong>Microsoft Excel</strong><small>Check stock for the ordered item.</small></span>
+              </label>
+              <label class="tool-option">
+                <input type="checkbox" name="tool" value="zendesk_ticket" data-example="Which team owns the ticket for DEMO-1001?">
+                <span><strong>Zendesk</strong><small>Check the ticket and assigned team.</small></span>
+              </label>
+              <label class="tool-option">
+                <input type="checkbox" name="tool" value="calendar_callback" data-example="When is the callback for DEMO-1001?">
+                <span><strong>Google Calendar</strong><small>Find a scheduled support callback.</small></span>
+              </label>
+              <label class="tool-option">
+                <input type="checkbox" name="tool" value="lookup_order" data-example="What is in order DEMO-1001?">
+                <span><strong>Order lookup</strong><small>Read the items and order status.</small></span>
+              </label>
+              <label class="tool-option">
+                <input type="checkbox" name="tool" value="get_shipment_status" data-example="Track DEMO-1001">
+                <span><strong>Shipment tracking</strong><small>Find the carrier and tracking number.</small></span>
+              </label>
               <button class="button primary" type="submit">Save and continue <span aria-hidden="true">↗</span></button>
             </form>
           </section>
           <section id="test" class="setup-step" hidden aria-labelledby="test-title">
             <h2 id="test-title">Test agent</h2><p>Gemini or Groq may receive your question and relevant excerpts. Use fictional data. Each workspace gets <span id="test-limit"></span> tests per minute.</p>
-            <p id="need-resource" class="notice" hidden>Add a <a class="text-link" href="#resources">policy or FAQ</a> to start testing.</p>
+            <p id="need-resource" class="notice" hidden>Add a <a class="text-link" href="#resources">policy or FAQ</a> or enable a <a class="text-link" href="#tools">tool</a> to start testing.</p>
             <form id="test-form">
               <label for="test-question">Customer question</label><textarea id="test-question" rows="2" maxlength="600" placeholder="Ask about a policy or the sample order…" required></textarea>
               <div id="test-examples" class="form-actions"></div>

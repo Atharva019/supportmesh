@@ -1,4 +1,4 @@
-"""Answer draft test questions using private resources and fictional order data."""
+"""Answer draft test questions using private resources and fictional support records."""
 
 import asyncio
 import json
@@ -19,7 +19,14 @@ logger = get_logger(__name__)
 
 Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)]
 Tone = Literal["friendly", "direct", "formal"]
-PreviewTool = Literal["lookup_order", "get_shipment_status"]
+PreviewTool = Literal[
+    "lookup_order",
+    "get_shipment_status",
+    "gmail_search",
+    "excel_inventory",
+    "zendesk_ticket",
+    "calendar_callback",
+]
 _NO_EVIDENCE = "I don't have enough information to answer that. A support teammate can help."
 _WORD = re.compile(r"[^\W_]+")
 _COMMON_WORDS = set(
@@ -58,7 +65,7 @@ class DraftContent(BaseModel):
     agent_name: Name = "Support assistant"
     tone: Tone = "friendly"
     resources: list[Resource] = Field(default_factory=list, max_length=12)
-    tools: set[PreviewTool] = Field(default_factory=set, max_length=2)
+    tools: set[PreviewTool] = Field(default_factory=set)
 
 
 class PreviewResult(BaseModel):
@@ -102,6 +109,27 @@ def _sample_tools(draft: DraftContent, question: str) -> dict[PreviewTool, str]:
     }:
         results["get_shipment_status"] = (
             "Shipment for DEMO-1001 is in transit with Parcel Post. Tracking number DEMO-P1001."
+        )
+    if "gmail_search" in draft.tools and words & {"gmail", "email", "emails", "inbox"}:
+        results["gmail_search"] = (
+            "The latest email for DEMO-1001 confirms the address correction before dispatch."
+        )
+    if "excel_inventory" in draft.tools and words & {
+        "excel",
+        "inventory",
+        "stock",
+        "availability",
+    }:
+        results["excel_inventory"] = (
+            "The inventory sheet lists 12 Canvas Daypacks in stock for the item in DEMO-1001."
+        )
+    if "zendesk_ticket" in draft.tools and words & {"zendesk", "ticket", "case"}:
+        results["zendesk_ticket"] = (
+            "Ticket ZD-204 for DEMO-1001 is open with the shipping team for address verification."
+        )
+    if "calendar_callback" in draft.tools and words & {"calendar", "callback", "appointment"}:
+        results["calendar_callback"] = (
+            "The support callback for DEMO-1001 is scheduled for 23 December 2026 at 3 PM IST."
         )
     return results
 

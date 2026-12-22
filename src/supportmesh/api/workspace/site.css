@@ -94,8 +94,11 @@ a { color: inherit; }
 .resource-list li { border: 1px solid var(--line); padding: .7rem .85rem; border-radius: 8px; }
 .resource-list li p { color: var(--muted); white-space: pre-wrap; }
 .resource-list .form-actions { margin-top: .6rem; }
+#tools-form { grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); }
+#tools-form button { grid-column: 1 / -1; }
+.tool-option:has(:checked) { background: var(--lilac); border-color: var(--purple); }
 .tool-option { display: flex; align-items: start; gap: .75rem; border: 1px solid var(--line); border-radius: 8px; padding: .75rem; cursor: pointer; }
-.tool-option input { accent-color: var(--purple); width: 1.05rem; height: 1.05rem; }
+.tool-option input { flex: none; accent-color: var(--purple); width: 1.05rem; height: 1.05rem; }
 .tool-option small { display: block; font-weight: 400; color: var(--muted); }
 .test-result { margin-top: 1rem; padding: 1rem; background: var(--lilac); border-radius: 10px; }
 .result-heading { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .5rem; }

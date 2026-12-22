@@ -6,7 +6,7 @@ import pytest
 from langchain_core.messages import AIMessage, BaseMessage
 
 from supportmesh import llm
-from supportmesh.agents.preview import DraftContent, Resource, answer_preview
+from supportmesh.agents.preview import DraftContent, PreviewTool, Resource, answer_preview
 from supportmesh.agents.visitor_context import Exchange, conversation
 from supportmesh.config import Settings
 from supportmesh.kb.visitor_search import Citation
@@ -280,3 +280,23 @@ async def test_shipping_question_does_not_prove_order_status(
     )
     assert result.mode == "offline" and policy.excerpt in result.reply
     assert "trace the parcel" in result.reply and "your order has shipped" not in result.reply
+
+
+@pytest.mark.parametrize(
+    ("tool", "query", "detail"),
+    [
+        ("gmail_search", "latest email", "address correction"),
+        ("excel_inventory", "stock", "12 Canvas Daypacks"),
+        ("zendesk_ticket", "ticket", "ZD-204"),
+        ("calendar_callback", "callback", "3 PM IST"),
+    ],
+)
+async def test_builder_lookups(tool: PreviewTool, query: str, detail: str) -> None:
+    settings = Settings(llm_provider="fake", llm_model="fake")
+    draft = DraftContent(tools={tool})
+    question = f"{query} for DEMO-1001"
+    result = await answer_preview(draft, question, settings, [])
+    assert result.tools_used == [tool] and detail in result.reply
+    for config, text in [(DraftContent(), question), (draft, f"{query} for DEMO-9999")]:
+        missing = await answer_preview(config, text, settings, [])
+        assert not missing.tools_used and detail not in missing.reply

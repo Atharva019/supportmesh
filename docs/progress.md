@@ -12,6 +12,8 @@
 
 ## Recent work
 
+- 2026-12-22 — Expanded the private agent builder to six read-only tools with fictional DEMO-1001 email (Gmail), stock (Excel), ticket (Zendesk) and callback (Google Calendar) records alongside order and shipment lookups. No connected accounts, new dependencies or migrations. Ruff, Pyright and 143 fake-model tests passed. Chrome verified saved Gmail and Excel examples, evidence and the 390px tool list.
+
 - 2026-12-22 — Implemented topic-filtered ShopNest retrieval, four optional tab-local exchanges, New chat, delivery guidance and one bounded correction. [Local Ollama transcripts](../evals/results/visitor_ollama_20261222.md) cover 42 turns and eight superseding policy retests. Latest results include 34 model acknowledgments with server-selected guidance, four full model replies and four verified policy fallbacks. Warm median 1.74s. All eight retrieved policy passages matched expected topics. Initial iterations exposed signup throttling, omitted IDs, invented contact details and unverified shipping assumptions. Fixed the clean-DB test fixture and browser readiness wait. Ruff, formatting, Pyright, 139 default tests, separate local Ollama RAG test and desktop/mobile Chrome passed. The final cancellation guard and policy formatting were checked via API and default suite after Chrome. [Structured output](https://docs.langchain.com/oss/python/langchain/models#structured-output) uses LangChain 1.5.2, Core 1.8.5, langchain-ollama 1.2.0 and LangGraph 1.2.24 unchanged. No deployment.
 
 - 2026-12-22 — Retested the signed-in ShopNest API on disposable pgvector with all eight KB chunks and real local Ollama only. Three matched prompts at 45s gave two model replies per candidate. Llama 3.2 3B ran fully on GPU. Gemma 3 4B and Qwen 3.5 9B timed out on their first request. Five two-turn Llama conversations reached Ollama ten times, with five model replies and five offline substitutions. Unrelated return and damage passages triggered the generic fallback for the original delay. A reshipment follow-up incorrectly linked ₹100 credit to reshipment. This supersedes the earlier isolated-context result. No runtime changes.
@@ -97,6 +99,8 @@
 - 2026-12-01: Diagnosed console 429s: the previous 3-second fragment made 40 status/trace requests per minute against a 20-request API-key limit. Changed polling to 12 seconds (about 10 requests/minute). Verified local development uses Ollama `qwen3.5:9b`, not Gemini.
 
 ## Next action
+
+After an approved release, verify all six tool examples in a fresh hosted draft.
 
 Review the [local transcripts](../evals/results/visitor_ollama_20261222.md) for repetitive acknowledgments and unnecessary FAQ follow-ups. Keep the hosted comparison pending approval.
 
