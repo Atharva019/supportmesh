@@ -124,12 +124,19 @@ FROM (SELECT title,chunk_text,
     setweight(to_tsvector('english',title),'A') ||
     setweight(to_tsvector('english',chunk_text),'B') AS vector
     FROM kb_chunks WHERE effective_date<=CURRENT_DATE AND doc_id!='faq-returns-2024'
-    AND (doc_id!='policy-festival-2025' OR :seasonal)) AS shop
+    AND doc_id=ANY(CAST(:documents AS text[]))) AS shop
 CROSS JOIN query WHERE vector @@ q
 """
 
 
-async def search(session: AsyncSession, question: str, *, draft: str | None) -> list[Citation]:
+async def search(
+    session: AsyncSession, question: str, *, draft: str | None, documents: set[str] | None = None
+) -> list[Citation]:
+    if draft is None:
+        if not documents:
+            return []
+        # Canonical topic terms keep short follow-ups searchable without indexing the transcript.
+        question += " " + " ".join(doc.removeprefix("policy-").split("-")[0] for doc in documents)
     terms = query_terms(question)
     if not terms:
         return []
@@ -145,14 +152,22 @@ async def search(session: AsyncSession, question: str, *, draft: str | None) -> 
             terms=terms,
             draft=draft,
             question=question,
-            seasonal=bool(re.search(r"diwali|festival", question, re.I)),
+            documents=sorted(documents or ()),
         ),
     )
-    return [
+    results = [
         Citation(title=r.title, excerpt=r.excerpt[:1200], page=r.page)
         for r in rows
         if not _UNSAFE.search(r.title + " " + r.excerpt)
     ]
+
+    if draft is None:
+        # A matching title can rank every chunk of the same policy.
+        best: dict[str, Citation] = {}
+        for item in results:
+            best.setdefault(item.title, item)
+        return list(best.values())
+    return results
 
 
 def conflicting_windows(evidence: list[Citation]) -> bool:

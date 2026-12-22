@@ -196,6 +196,7 @@ async function action(task, form) {
   if (busy) return;
   busy = true;
   $("#sign-out").disabled = true;
+  $("#new-chat").disabled = true;
   const submit = form?.querySelector('[type="submit"]');
   if (submit) submit.disabled = true;
   showStatus();
@@ -210,6 +211,7 @@ async function action(task, form) {
   } finally {
     busy = false;
     $("#sign-out").disabled = false;
+    $("#new-chat").disabled = false;
     if (submit) submit.disabled = false;
     if (workspace) $("#save-resource").disabled = editing === null && workspace.draft.resources.length >= 12;
     updateTestButton();
@@ -257,9 +259,9 @@ submit("#tools-form", async () => {
   location.hash = "test";
   showStatus("Tool settings saved.");
 });
-async function ask(path,question) {
+async function ask(path,question,history) {
   try {
-    return await request(path,{method:"POST",body:{question}});
+    return await request(path,{method:"POST",body:{question,history}});
   } catch (error) {
     if (error.status === 429 && error.retryAfter <= 60) {
       retryAt = Date.now()+error.retryAfter*1000;
@@ -299,8 +301,16 @@ submit("#test-form",async()=>{
   showStatus();
 });
 
-// Keep only the topic in this tab. Never replay a transcript into policy search.
-let delayedShipment = false;
+const exchanges = [];
+const greeting = $("#messages .answer");
+$("#new-chat").onclick = () => {
+  if (busy) return;
+  exchanges.length = 0;
+  $("#messages").replaceChildren(greeting);
+  $("#question").value = "";
+  showStatus();
+  $("#question").focus();
+};
 submit("#chat-form",async()=>{
   if (retryAt>Date.now() || !usage?.remaining || !usage.shared_remaining) return;
   const question = $("#question").value.trim();
@@ -310,12 +320,9 @@ submit("#chat-form",async()=>{
   log.scrollTop = log.scrollHeight;
   $("#question").value = "";
   showStatus("Checking ShopNest policies and order details…");
-  const followUp = delayedShipment && /\b(demo-1001|transit|stuck|tracking|scans?|out for delivery|at the hub|unchanged|no updates?|hasn.t moved|credit|compensation)\b/i.test(question);
-  const context = "Delayed delivery follow-up: ";
-  const query = followUp && context.length + question.length <= 600 ? context + question : question;
-  const result = await ask("/demo/chat",query);
-  delayedShipment = /\b(late|delayed|delay|overdue)\b/i.test(query)
-    && /\b(order|shipment|delivery|package|parcel|shipping|demo-1001)\b/i.test(query);
+  const result = await ask("/demo/chat",question,exchanges);
+  exchanges.push({question, reply: Array.from(result.reply).slice(0,1500).join("")});
+  if (exchanges.length > 4) exchanges.shift();
   const reply = node("article",result.reply,"answer");
   const sources = evidence(result);
   if (sources.length) {

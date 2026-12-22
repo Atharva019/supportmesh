@@ -5,12 +5,18 @@
 ## Current status
 
 - **Current phase:** 6 (in progress)
-- **Last updated:** 2026-12-17
+- **Last updated:** 2026-12-22
 - **Current focus:** Hosted visitor demo verification and local workflow quality.
 - **Hosted demo:** [SupportMesh on Vercel](https://supportmesh-one.vercel.app/) is live with [the free Render API](https://supportmesh-api.onrender.com/v1/health) and the isolated Neon demo database. Gemini 4 Hydrogen is the primary model and Groq GPT-OSS 120B is the fallback. Live chat smoke passed. The broader provider benchmark remains pending. AWS deployment is on hold.
 - **Hosted agent setup:** [Visitor demo](https://supportmesh-one.vercel.app/demo) uses email and password sign-in and private policy search. Render is running revision `61ebe2e` with Gemini 4 Hydrogen primary and Groq GPT-OSS 120B fallback.
 
 ## Recent work
+
+- 2026-12-22 — Implemented topic-filtered ShopNest retrieval, four optional tab-local exchanges, New chat, delivery guidance and one bounded correction. [Local Ollama transcripts](../evals/results/visitor_ollama_20261222.md) cover 42 turns and eight superseding policy retests. Latest results include 34 model acknowledgments with server-selected guidance, four full model replies and four verified policy fallbacks. Warm median 1.74s. All eight retrieved policy passages matched expected topics. Initial iterations exposed signup throttling, omitted IDs, invented contact details and unverified shipping assumptions. Fixed the clean-DB test fixture and browser readiness wait. Ruff, formatting, Pyright, 139 default tests, separate local Ollama RAG test and desktop/mobile Chrome passed. The final cancellation guard and policy formatting were checked via API and default suite after Chrome. [Structured output](https://docs.langchain.com/oss/python/langchain/models#structured-output) uses LangChain 1.5.2, Core 1.8.5, langchain-ollama 1.2.0 and LangGraph 1.2.24 unchanged. No deployment.
+
+- 2026-12-22 — Retested the signed-in ShopNest API on disposable pgvector with all eight KB chunks and real local Ollama only. Three matched prompts at 45s gave two model replies per candidate. Llama 3.2 3B ran fully on GPU. Gemma 3 4B and Qwen 3.5 9B timed out on their first request. Five two-turn Llama conversations reached Ollama ten times, with five model replies and five offline substitutions. Unrelated return and damage passages triggered the generic fallback for the original delay. A reshipment follow-up incorrectly linked ₹100 credit to reshipment. This supersedes the earlier isolated-context result. No runtime changes.
+
+- 2026-12-22 — Replaced the routine delay template with model-led troubleshooting in preview v4. ShopNest sends a bounded previous exchange for recognized delivery follow-ups, excluded from retrieval and treated as untrusted context. Added guidance for specific obstacles and repeat checks during outages. Local Ollama llama3.2:3b produced distinct replies for disputed delivery, unsuccessful calls, return to sender and a 15-day wait. Ruff, formatting, Pyright, 123 default tests and desktop/mobile Chrome passed. LangGraph 1.2.24, LangChain 1.5.2, Core 1.8.5 and langchain-ollama 1.2.0 unchanged. Hosted behavior unverified.
 
 - 2026-12-22 — Updated visitor preview prompt v3 and added delivery-delay clarification, tab-local shipment follow-ups and verified tool or exact FAQ fallback on model errors. Ollama llama3.2:3b initially invented a credit payout. The tested delay and single matching credit policy now use deterministic replies. Other model replies can still miss empathy. Ruff, formatting, Pyright, 121 default tests and desktop/mobile Chrome passed on disposable pgvector. Four focused tests passed again after wording edits. LangGraph 1.2.24, LangChain 1.5.2, Core 1.8.5 and langchain-ollama 1.2.0 unchanged. Local only.
 
@@ -91,6 +97,10 @@
 - 2026-12-01: Diagnosed console 429s: the previous 3-second fragment made 40 status/trace requests per minute against a 20-request API-key limit. Changed polling to 12 seconds (about 10 requests/minute). Verified local development uses Ollama `qwen3.5:9b`, not Gemini.
 
 ## Next action
+
+Review the [local transcripts](../evals/results/visitor_ollama_20261222.md) for repetitive acknowledgments and unnecessary FAQ follow-ups. Keep the hosted comparison pending approval.
+
+Compare the four delivery scenarios and short follow-ups on hosted providers after an approved release.
 
 Verify visitor follow-ups and model failures with fictional data during hosted qualification. Check provider error types before attributing the intermittent outage.
 
@@ -176,6 +186,8 @@ initial deployed smoke settled the refundable balance on `O-5002`.
 - [x] README results table filled with run links
 
 ### Phase 6: Console, hardening, deploy
+- [x] Separate delivery guidance from policy evidence and retest reshipment and fallback behavior locally
+- [x] Check detailed delivery complaints reach the model and retain relevant follow-up context locally
 - [x] Local visitor delivery clarification, tracking follow-ups and preview failure regressions
 - [x] Customer chat and scoped ticket history, worker assignment, lead approvals, and same-ticket staff replies
 - [x] Homepage and private agent setup with Q&A resources, sample lookups, and a rate-limited preview verified locally

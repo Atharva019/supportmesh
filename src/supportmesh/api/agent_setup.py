@@ -2,19 +2,23 @@
 
 from __future__ import annotations
 
+from time import perf_counter
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
-from pydantic import BaseModel, Field, StringConstraints
+from pydantic import BaseModel, Field
 from sqlalchemy import select, update
 
 from supportmesh.agents.preview import DraftContent, PreviewResult, answer_preview
+from supportmesh.agents.visitor_context import Exchange, Question, conversation
 from supportmesh.api.deps import AppSettings, DbSession
 from supportmesh.api.documents import count_documents, lock_workspace
 from supportmesh.api.visitors import Account, browser_request, digest, limit, reserve_question
 from supportmesh.db.models import AgentDraft, Visitor
 from supportmesh.kb.visitor_search import search
+from supportmesh.observability import get_logger
 
+logger = get_logger(__name__)
 router = APIRouter(tags=["agent setup"], dependencies=[Depends(browser_request)])
 
 
@@ -33,12 +37,11 @@ class Workspace(BaseModel):
 
 
 class TestQuestion(BaseModel):
-    question: Annotated[
-        str,
-        StringConstraints(
-            strip_whitespace=True, min_length=1, max_length=600, pattern=r"^[^\x00]+$"
-        ),
-    ]
+    question: Question
+
+
+class ChatQuestion(TestQuestion):
+    history: list[Exchange] = Field(default_factory=list, max_length=4)
 
 
 async def current_workspace(request: Request, account: Account, session: DbSession) -> AgentDraft:
@@ -120,28 +123,48 @@ async def preview(
     session: DbSession,
     settings: AppSettings,
     *,
-    shopnest: bool,
+    history: list[Exchange] | None = None,
 ) -> PreviewResult:
     slots = request.app.state.preview_slots
     if slots.locked():
         raise HTTPException(503, "The demo is busy. Try again shortly.")
     async with slots:
         await reserve_question(account, request, session, settings)
-        evidence = await search(session, question, draft=None if shopnest else account.draft_id)
+        start = perf_counter()
+        context = conversation(question, history) if history is not None else None
+        evidence = await search(
+            session,
+            question,
+            draft=None if context else account.draft_id,
+            documents=context.documents if context else None,
+        )
         await session.commit()
-        return await answer_preview(draft, question, settings, evidence)
+        result = await answer_preview(draft, question, settings, evidence, context=context)
+        logger.info(
+            "visitor_preview",
+            extra={
+                "categories": sorted(context.documents) if context else ["private"],
+                "delivery": bool(context and context.delivery),
+                "retrieved": len(evidence),
+                "mode": result.mode,
+                "latency_ms": round((perf_counter() - start) * 1000, 2),
+            },
+        )
+        return result
 
 
 @router.post("/demo/chat")
 async def demo(
-    body: TestQuestion,
+    body: ChatQuestion,
     account: Account,
     request: Request,
     session: DbSession,
     settings: AppSettings,
 ) -> PreviewResult:
     shop = DraftContent(agent_name="ShopNest", tools={"lookup_order", "get_shipment_status"})
-    return await preview(body.question, shop, account, request, session, settings, shopnest=True)
+    return await preview(
+        body.question, shop, account, request, session, settings, history=body.history
+    )
 
 
 @router.post("/drafts/current/test")
@@ -156,4 +179,4 @@ async def test_preview(
     draft = DraftContent.model_validate(row.content)
     if not draft.resources and not draft.tools and not await count_documents(session, account):
         raise HTTPException(409, "Add a document, FAQ or tool before running a test.")
-    return await preview(body.question, draft, account, request, session, settings, shopnest=False)
+    return await preview(body.question, draft, account, request, session, settings)

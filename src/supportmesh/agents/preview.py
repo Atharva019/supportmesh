@@ -8,6 +8,7 @@ from typing import Annotated, Literal
 from langchain_core.messages import HumanMessage, SystemMessage
 from pydantic import BaseModel, Field, StringConstraints
 
+from supportmesh.agents.visitor_context import Conversation, conversation
 from supportmesh.config import Settings
 from supportmesh.kb.visitor_search import Citation, conflicting_windows
 from supportmesh.llm import get_chat_model
@@ -105,62 +106,82 @@ def _sample_tools(draft: DraftContent, question: str) -> dict[PreviewTool, str]:
     return results
 
 
-def _delay_reply(
-    question: str, tools: dict[PreviewTool, str], resources: list[Citation]
-) -> PreviewResult | None:
-    words = _keywords(question)
-    if not words & {"late", "delayed", "delay", "overdue"} or not words & {
-        "order",
-        "delivery",
-        "parcel",
-        "package",
-        "shipment",
-        "shipping",
-        "demo",
-    }:
-        return None
-    if words & {"refund", "cancel", "return", "reimbursement"}:
-        return None
-    if words & {"credit", "compensation", "eligible", "qualify", "goodwill", "policy", "if"}:
-        # A delay policy can establish conditions, never this order's eligibility.
-        policies = [
-            item
-            for item in resources
-            if re.search(r"\b(?:credit|compensation)\b", item.excerpt, re.I)
-            and re.search(r"\b(?:late|delay(?:ed|s)?|overdue|delivery)\b", item.excerpt, re.I)
-        ]
-        if len(policies) != 1:
-            return None
-        policy = policies[0]
-        terms = re.sub(r"^#+[^\n]*\n", "", policy.excerpt.strip()).replace("**", "").strip()
-        return PreviewResult(
-            reply="I can explain the policy, but I can't confirm eligibility for a specific "
-            f"order here.\n\n{terms}",
-            sources=[policy.title],
-            citations=[policy],
-            mode="offline",
+def _unsupported(reply: str, prior: str, evidence: list[str], ctx: Conversation) -> str:
+    text = reply.lower().strip()
+    facts = " ".join(evidence).lower()
+    if re.search(r"\[insert|https?://|@|(?:\d[ -]?){7}|\boption \d|we.ll (?:keep|send)", text):
+        return "invented_contact_or_action"
+    if text and text in prior.lower():
+        return "repeated_reply"
+    if re.search(
+        r"\b(you (?:are eligible|qualify|will receive)|you're eligible|"
+        r"i(?:'ll| will| have| can) (?:contact|escalate|issue|refund|"
+        r"investigate|resend)|"
+        r"we can (?:try|contact|investigate|ask)|"
+        r"we (?:have|will) (?:issued?|refund|resend|escalate))\b",
+        text,
+    ):
+        return "unsupported_action"
+    if any(
+        amount not in re.findall(r"₹\d+(?:,\d+)*", facts)
+        for amount in re.findall(r"₹\d+(?:,\d+)*", text)
+    ):
+        return "unsupported_amount"
+    if "policy-cancel" in ctx.documents:
+        if "cancel" not in text or "cancel" not in facts:
+            return "missing_cancellation"
+        if re.search(r"\b(?:since|as|because|given that) your order (?:is|has|was)\b", text):
+            return "unverified_order_status"
+    if (
+        "policy-shipping" in ctx.documents
+        and "₹100" in facts
+        and (
+            "₹100" not in text
+            or not re.search(r"(?:more than|over|beyond) (?:5|five) days", text)
+            or "active" not in text
+            or "one-time" not in text
         )
+    ):
+        return "incomplete_credit_conditions"
+    if re.search(r"\b(?:according to (?:our |the )?evidence|evidence (?:id|[0-9]))", text):
+        return "internal_reference"
+    if ctx.delivery:
+        if not ctx.documents and not ctx.advice and not ctx.order and "track" not in text:
+            return "missing_tracking_question"
+        if ctx.advice and not ctx.documents:
+            for key in ("supervisor", "proof", "trace", "reshipment", "dispatch", "seller"):
+                if key in ctx.advice.lower():
+                    if key not in text and not (key == "reshipment" and "resend" in text):
+                        return "missing_next_step"
+                    break
+        for claim in ("credit", "compensation", "refund", "cancellation", "replacement"):
+            if claim in text and claim not in facts:
+                return "unrelated_policy"
+        if re.search(
+            r"\b(will arrive|will be delivered|due to|caused by|guaranteed delivery)\b", text
+        ):
+            return "unsupported_delivery"
+        if (
+            ctx.advice
+            and re.search(r"\b(provide|share|send|check)\b.{0,45}\btracking\b", text)
+            and "tracking link" not in ctx.advice
+        ):
+            return "redundant_question"
+    return ""
+
+
+def _delay_fallback(question: str, tools: dict[PreviewTool, str], advice: str) -> PreviewResult:
     status = tools.get("get_shipment_status")
     if status:
+        next_step = advice or "Ask Parcel Post for the last scan and a revised delivery estimate."
         return PreviewResult(
             reply=f"I'm sorry for the wait. {status} The tracking record doesn't show why "
-            "it's late or a new delivery date. Please ask Parcel Post for the last scan and "
-            "a revised delivery estimate using that tracking number.",
+            f"it's late or a new delivery date. {next_step}",
             tools_used=["get_shipment_status"],
             mode="offline",
         )
-    if re.search(
-        r"\b(in transit|stuck|no (?:updates?|scans?)|unchanged|hasn.t moved|"
-        r"last scan|no tracking|out for delivery|at the hub)\b",
-        question,
-        re.I,
-    ):
-        return PreviewResult(
-            reply="That tracking update doesn't explain the delay. Please ask the carrier "
-            "to trace the parcel and confirm a new delivery date. If they can't locate it, "
-            "contact the seller with the last scan date.",
-            mode="offline",
-        )
+    if advice:
+        return PreviewResult(reply=f"I'm sorry this is still unresolved. {advice}", mode="offline")
     days = re.search(
         r"\b([1-9]\d{0,2})[ -]+days?\s+(?:late|overdue|past|beyond|from (?:the )?expected)\b",
         question,
@@ -175,6 +196,11 @@ def _delay_reply(
         "I can't see the cause yet. Could you share the latest tracking message and its date?",
         mode="offline",
     )
+
+
+def _policy_text(policy: Citation) -> str:
+    body = policy.excerpt.removeprefix(policy.title).strip()
+    return re.sub(r"^#+[^\n]*\n", "", body).replace("**", "").replace("`", "").strip()
 
 
 def _offline_answer(
@@ -199,24 +225,105 @@ async def answer_preview(
     question: str,
     settings: Settings,
     resources: list[Citation],
+    *,
+    context: Conversation | None = None,
+    earlier_exchange: str = "",
 ) -> PreviewResult:
-    """Only the selected excerpts and sample facts may enter the model context."""
-    tool_results = _sample_tools(draft, question)
+    """Keep visitor history separate from evidence and sample tools."""
+    ctx = context or conversation(question, [])
+    prior = (
+        json.dumps([t.model_dump() for t in ctx.history], ensure_ascii=False)
+        if ctx.history
+        else earlier_exchange
+    )
+    lookup = question
+    if ctx.order and ctx.delivery:
+        lookup += f" track {ctx.order}"
+    tool_results = _sample_tools(draft, lookup)
     if conflicting_windows(resources):
         return PreviewResult(reply=_NO_EVIDENCE, mode="offline")
-    if reply := _delay_reply(question, tool_results, resources):
-        return reply
+    delay = ctx.delivery
+    guided = context is not None and delay and not ctx.documents
+    advice = ctx.advice
+    credit = "policy-shipping" in ctx.documents
+    offline = settings.llm_provider == "fake" or settings.llm_model == "fake"
+    verified_policy = None
+    if credit:
+        # A delay policy can establish conditions, never this order's eligibility.
+        policies = [
+            item
+            for item in resources
+            if re.search(r"\b(?:credit|compensation)\b", item.excerpt, re.I)
+            and re.search(r"\b(?:late|delay(?:ed|s)?|overdue|delivery)\b", item.excerpt, re.I)
+        ]
+        if len(policies) == 1:
+            policy = policies[0]
+            terms = _policy_text(policy)
+            lead = f"{advice} " if advice else ""
+            verified_policy = PreviewResult(
+                reply=f"{lead}I can't confirm eligibility for a specific order here.\n\n{terms}",
+                sources=[policy.title],
+                citations=[policy],
+                mode="offline",
+            )
+    elif context and ctx.documents and resources:
+        verified_policy = _offline_answer({}, resources)
+        verified_policy.reply = _policy_text(resources[0])
+        if advice:
+            verified_policy.reply = f"{verified_policy.reply}\n\n{advice}"
+    if delay and (not credit or advice):
+        resources = [
+            Citation(
+                title="Delivery troubleshooting",
+                excerpt=advice
+                or (
+                    "Ask the carrier for a revised delivery estimate."
+                    if tool_results
+                    else "I can't confirm the cause yet. What does the latest tracking "
+                    "message say, and when was it posted?"
+                ),
+            ),
+            *(
+                item
+                for item in resources
+                if credit or not re.search(r"\b(credit|compensation)\b", item.excerpt, re.I)
+            ),
+        ]
+    if guided:
+        # Only the server-selected step and fresh tool results can supply operational advice.
+        resources = resources[:1]
     if not (resources or tool_results):
         return PreviewResult(reply=_NO_EVIDENCE, mode="offline")
-    if settings.llm_provider == "fake" or settings.llm_model == "fake":
+
+    def fallback() -> PreviewResult:
+        if verified_policy:
+            return verified_policy
+        result = _delay_fallback(question, tool_results, advice)
+        if result.reply in prior or any(result.reply == t.reply for t in ctx.history):
+            return PreviewResult(
+                reply="I'm sorry I couldn't verify anything new. Please ask the seller's "
+                "support team to review your delivery history and the steps you've tried.",
+                mode="offline",
+            )
+        return result
+
+    if offline:
+        if verified_policy:
+            return verified_policy
+        if delay:
+            return fallback()
         return _offline_answer(tool_results, resources)
 
     evidence = [item.excerpt for item in resources] + list(tool_results.values())
     prompt_data = {
         "tone": draft.tone,
-        "customer_question": question,
+        "earlier_customer_reports": [turn.question for turn in ctx.history] or earlier_exchange,
+        "current_question": question,
         "evidence": [{"id": i, "text": value} for i, value in enumerate(evidence, 1)],
     }
+    mode: Literal["local_model", "hosted_model"] = (
+        "local_model" if settings.llm_provider == "ollama" else "hosted_model"
+    )
     timeout = min(settings.graph_node_timeout_seconds, 45.0)
     try:
         model = get_chat_model(
@@ -226,17 +333,77 @@ async def answer_preview(
             max_tokens=512,
         )
         prompt_json = json.dumps(prompt_data, ensure_ascii=False).replace("<", r"\u003c")
+        system = load_prompt("preview_delivery_v1.txt" if guided else "preview_v5.txt")
+        if ctx.documents:
+            system += "\n" + load_prompt("preview_policy_v1.txt")
+        structured = model.with_structured_output(_ModelReply, method="json_schema")
         async with asyncio.timeout(timeout):
-            output = await model.with_structured_output(_ModelReply, method="json_schema").ainvoke(
-                [
-                    SystemMessage(content=load_prompt("preview_v3.txt")),
-                    HumanMessage(content=f"<ticket_message>\n{prompt_json}\n</ticket_message>"),
-                ]
-            )
-        if not isinstance(output, _ModelReply):
-            raise ValueError("Invalid preview response")
+            for attempt in range(2):
+                output = await structured.ainvoke(
+                    [
+                        SystemMessage(content=system),
+                        HumanMessage(
+                            content=f"<ticket_message>\n{prompt_json}\n</ticket_message>"
+                        ),
+                    ]
+                )
+                if not isinstance(output, _ModelReply):
+                    raise ValueError("Invalid preview response")
+                used = set(output.evidence_ids)
+                if guided and used == {1}:
+                    opening = re.split(r"(?<=[.!?])\s+", output.reply.strip(), maxsplit=1)[0]
+                    opening = re.sub(r"^(?:hi(?: there)?|hello)[, ]+", "", opening, flags=re.I)
+                    opening = opening[:1].upper() + opening[1:]
+                    if not opening or re.search(
+                        r"\?|\b(?:you should|please contact|i can|i.ll|we.ll|we will|"
+                        r"due to|arrives?|will be)\b",
+                        opening,
+                        re.I,
+                    ):
+                        reason = "unsupported_opening"
+                    else:
+                        step = resources[0].excerpt
+                        status = tool_results.get("get_shipment_status", "")
+                        response = " ".join(part for part in (opening, status, step) if part)
+                        reason = _unsupported(response, prior, evidence, ctx)
+                        if not reason and len(response) <= 1500:
+                            return PreviewResult(
+                                reply=response,
+                                mode=mode,
+                                sources=[resources[0].title],
+                                citations=resources,
+                                tools_used=["get_shipment_status"] if status else [],
+                            )
+                        reason = reason or "excess_length"
+                elif (
+                    guided
+                    or not used
+                    or not used <= set(range(1, len(evidence) + 1))
+                    or not output.reply.strip()
+                ):
+                    if not context or not delay:
+                        break
+                    reason = "missing_or_invalid_sources"
+                else:
+                    reason = _unsupported(
+                        output.reply, prior, [evidence[i - 1] for i in used], ctx
+                    )
+                if not reason:
+                    break
+                logger.info("visitor_validation", extra={"reason": reason, "attempt": attempt + 1})
+                if attempt:
+                    return (
+                        fallback()
+                        if delay or verified_policy
+                        else PreviewResult(reply=_NO_EVIDENCE, mode="offline")
+                    )
+                system += "\n" + load_prompt("preview_repair_v1.txt")
     except Exception as exc:
         logger.warning("Agent preview failed", extra={"error_type": type(exc).__name__})
+        if verified_policy:
+            return verified_policy
+        if delay:
+            return fallback()
         if tool_results or resources[0].title.casefold() == question.casefold():
             return _offline_answer(tool_results, resources)
         return PreviewResult(
@@ -244,11 +411,11 @@ async def answer_preview(
             "or contact support if this is urgent.",
             mode="offline",
         )
-    mode: Literal["local_model", "hosted_model"] = (
-        "local_model" if settings.llm_provider == "ollama" else "hosted_model"
-    )
     used = set(output.evidence_ids)
     if not used or not used <= set(range(1, len(evidence) + 1)) or not output.reply.strip():
+        logger.info("visitor_validation", extra={"reason": "missing_or_invalid_sources"})
+        if context and (delay or verified_policy):
+            return fallback()
         return PreviewResult(reply=_NO_EVIDENCE, mode=mode)
     cited = [item for i, item in enumerate(resources, 1) if i in used]
     return PreviewResult(

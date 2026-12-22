@@ -115,8 +115,14 @@ try {
   await until(()=>document.querySelector("#messages .answer:last-child")?.textContent.includes("latest tracking"));
   await submitText("#question", "Still in transit", "#chat-form");
   await until(()=>document.querySelector("#messages .answer:last-child")?.textContent.includes("trace the parcel"));
+  await submitText("#question", "I already tried that. No response.", "#chat-form");
+  await until(()=>document.querySelector("#messages .answer:last-child")?.textContent.includes("seller to investigate"));
   await submitText("#question", "DEMO-1001", "#chat-form");
   await until(()=>document.querySelector("#messages .answer:last-child")?.textContent.includes("Parcel Post"));
+  await click("#new-chat");
+  assert.equal(await run(()=>document.querySelectorAll("#messages article").length),1);
+  await submitText("#question", "What now?", "#chat-form");
+  await until(()=>document.querySelector("#messages .answer:last-child")?.textContent.includes("enough information"));
   await click("#sign-out");
   await until(()=>document.querySelector("#access") && !document.querySelector("#access").hidden);
   await cdp("Page.navigate", {url: origin + "/demo"});
@@ -154,6 +160,7 @@ try {
   await click("#run-test");
   await until(() => document.querySelector("#reply-text").innerText.includes("in transit"));
   assert.match(await run(() => document.querySelector("#test-evidence").innerText), /Shipment tracking/);
+  await until(()=>!document.querySelector("#run-test").disabled);
   const testLimit = await run(() => Number(document.querySelector("#test-limit").textContent));
   for (let attempt = 3; attempt <= testLimit; attempt++) {
     await click("#run-test");

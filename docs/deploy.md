@@ -111,6 +111,28 @@ generation. Maximum question length is 600 characters. Context includes up to
 four passages plus relevant sample lookups, and generation is capped at 512
 tokens per attempt. Do not upload confidential or customer data.
 
+The ShopNest endpoint `POST /v1/demo/chat` accepts a required `question` and
+an optional `history` array of up to four completed exchanges, oldest first.
+Each exchange contains only a `question` (1–600 characters) and a `reply`
+(1–1,500 characters). Existing question-only clients still work. The browser
+keeps turns in memory until New chat, reload or logout. A new topic or order
+starts a fresh context on the server. Earlier reports can reach the configured
+model. History does not authorize actions or establish policy facts. Private
+draft testing remains single-turn and searches only the signed-in workspace.
+
+ShopNest filters policy documents by topic before ranking. Troubleshooting
+guidance is separate from carrier data. A failed response check can trigger
+one correction within the same 45-second maximum. The API logs categories,
+retrieval count, mode, validation reasons and latency without the chat text.
+
+To evaluate the visitor conversations, point `DATABASE_URL` at a fresh,
+migrated, seeded **disposable local** database with all eight ShopNest chunks.
+Keep tracing off. Run `uv run python -m evals.visitor_conversations` with
+local Ollama serving `llama3.2:3b`. The replay creates 20 fictional accounts
+and consumes 42 local questions. It waits a minute between rounds to respect
+signup limits. Only the evaluation harness logs fictional conversation text.
+Inspect both reply content and source selection before treating a run as passing.
+
 ### Local Gemini with Groq fallback
 
 Use a private `.env.gemini-groq` file for fictional ShopNest tickets. Set these
