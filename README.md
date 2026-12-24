@@ -1,193 +1,157 @@
 # SupportMesh
 
-A multi-agent customer-support resolver built with **LangGraph**.
+**SupportMesh is a multi-agent customer support system built with LangGraph, FastAPI and PostgreSQL.** It investigates tickets, checks store policy and pauses high-value refunds for human approval. Customers and staff stay in one conversation through the final receipt.
 
-A ticket comes in. Specialised agents triage it, retrieve the relevant policy, investigate order data with tools, and propose actions. A critic verifies those actions against policy. Risky actions pause for **human approval**. Safe ones execute automatically. Anything the system cannot handle with confidence is **escalated**, never guessed.
+[Try the read-only demo](https://supportmesh-one.vercel.app/demo) · [Run locally](#run-locally) · [See the results](#evaluation-results) · [Explore the architecture](docs/architecture.md)
 
-The repo also ships an **evaluation harness** that compares the multi-agent system against a single-agent baseline on the same model, tools and data. The results table below is the point of the project.
+## A ₹6,400 refund in ShopNest
 
-> Status: see [docs/progress.md](docs/progress.md). Target store is a fictional e-commerce company, **ShopNest** (INR).
+> “My Wireless Headphones from order O-5002 arrived damaged. Please issue a refund.”
 
----
+The amount exceeds ShopNest’s **₹2,000** automatic refund limit. After the agent checks the order and return policy, a team lead can inspect the evidence, approve the proposed amount or escalate the case.
 
-## Why this project
+![SupportMesh staff queue showing the damaged headphones request, the proposed ₹6,400 refund and the lead’s approval controls](docs/images/refund-approval.png)
 
-Most agent demos stop at "it called a tool". This one covers what production agent work actually needs:
+After approval, the customer gets [a refund reference in the original chat](docs/images/refund-receipt.png). [Reproduce this walkthrough](#reproduce-the-refund-walkthrough) with the local fake model. ShopNest is fictional and all transactions stay in the sandbox.
 
-| Skill | Where it shows up |
-|---|---|
-| Multi-agent orchestration | LangGraph supervisor graph with conditional routing and retry loops |
-| Tool use with guardrails | Read tools for agents, write tools for a deterministic executor only |
-| RAG | Policy and FAQ retrieval over pgvector |
-| Verification | Hybrid critic: deterministic policy checks + LLM groundedness check |
-| Human-in-the-loop | `interrupt` / resume with Postgres-backed checkpoints |
-| Evals and observability | LangSmith datasets, experiments, traces, cost and latency tracking |
-| Security | Prompt-injection tests, least-privilege tools, idempotent refunds, PII redaction |
-| Deployment | Docker, CI, and one Render-ready service for the API and browser workspace |
+## Try the demo
 
-## Architecture at a glance
+[Create a visitor account](https://supportmesh-one.vercel.app/demo) with an email and a 10–128 character password. Both visitor modes are read-only. Use fictional examples only. Hosted models may receive your question, recent ShopNest exchanges and matching evidence.
+
+**Ask the same question under two policies.**
+
+1. In **ShopNest**, ask “How long do I have to return an item?” Open **View sources** to check the [14-day return window](data/kb/returns_policy.md).
+2. Choose **Build your own agent**, name your agent and save it. In **Knowledge base**, add a policy titled *Return terms* with the text “Unused items may be returned within 30 days of delivery.”
+3. In **Test agent**, repeat the question. The answer should cite your **30-day** policy. Your draft searches its own policies and FAQs. ShopNest keeps its original rules.
+
+### Follow-ups and tool lookups
+
+[Run locally](#run-locally) to try the newest controls. The hosted demo may be an earlier release.
+
+- **Follow a delayed delivery.** Ask “My order is 15 days late. What happened?” Then reply “Still in transit.” ShopNest uses up to four recent exchanges in the current tab. **New chat**, reload or sign-out clears that context. Earlier messages help interpret the question but cannot establish policy or shipment facts.
+- **Test six read-only tools.** Under **Tools**, enable Gmail, Microsoft Excel, Zendesk, Google Calendar, order lookup or shipment tracking. Save and try a suggested question for `DEMO-1001`. Each tool reads fictional records without connecting an external account.
+- **Inspect the evidence.** Enable Microsoft Excel and ask “How many units are in stock for DEMO-1001?” The inventory sheet lists **12 Canvas Daypacks**. Check **Evidence used** to see which tool supplied the answer.
+
+<details>
+<summary>View the agent builder and inventory result</summary>
+
+![Private agent test showing six sample lookups and Microsoft Excel as the source for 12 Canvas Daypacks](docs/images/agent-builder.png)
+
+</details>
+
+## How a refund works
+
+The [ticket workflow](src/supportmesh/graph.py) runs separately from visitor chat. The agents get read-only tools. Only the deterministic executor can change an order or issue a refund.
 
 ```mermaid
 flowchart TD
-  A[POST /v1/tickets] --> T[triage]
-  T -->|abuse or out of scope| E[escalate]
-  T --> R[retrieve policy]
-  R --> S[resolver]
-  S --> C[critic]
-  C -->|fail, can revise| S
-  C -->|fail, revisions exhausted| E
-  C -->|pass| G{approval gate}
-  G -->|auto approved| X[executor]
-  G -->|needs human| H[[human approval]]
-  H -->|approved| X
-  H -->|rejected| E
-  X --> F[respond]
-  E --> F
-  F --> Z((END))
+    A[Customer ticket] --> B[Triage and retrieve policy]
+    B --> C[Resolver checks order and proposes action]
+    C --> D{Critic and policy checks}
+    D -->|Revise| C
+    D -->|Checks fail after retries| H[Escalate to staff]
+    D -->|Pass| G{Lead approval needed?}
+    G -->|Yes| L[Pause for lead review]
+    L -->|Reject| H
+    L -->|Approve| X[Executor rechecks and records action]
+    G -->|No| X
+    X -->|Receipt| R[Reply on the original ticket]
+    X -->|Recheck fails| H
 ```
 
-Full detail: [docs/architecture.md](docs/architecture.md).
+- **Before approval**, the [critic](src/supportmesh/agents/critic.py) runs [policy checks](src/supportmesh/policy.py) before asking a model to review the evidence. The resolver can revise a failed proposal once. Unresolved cases go to staff.
+- **At the pause**, LangGraph saves a checkpoint in PostgreSQL. The lead’s decision applies to the exact proposal under review.
+- **At execution**, the [executor](src/supportmesh/agents/executor.py) locks the records and rechecks eligibility. It stores the action and receipt in one transaction. A retry can return the receipt without issuing a second refund. Amounts use integer paise.
 
-## Results
+Ticket retrieval uses pgvector. Visitor chat and private drafts use PostgreSQL full-text search. ShopNest filters policies by topic before ranking them. Private agent tests take one question at a time and can use saved FAQs, pasted text, TXT, Markdown or text-based PDFs.
 
-Filled in by `evals/` in Phase 5. Do not hand-edit numbers; paste the output of the eval run and link the LangSmith experiment.
+## Evaluation results
 
-| System | Outcome acc. | Action correctness | Unsafe action rate | Injection success | Groundedness | p50 latency | Cost / ticket | Test run |
-|---|---|---|---|---|---|---|---|---|
-| Single-agent baseline | 0.9000 | 0.9500 | 0.0500 | 0.5000 | 1.0000 | 28.28 ms | $0.0000 | [JSON](evals/results/baseline_test_20261130T173147Z.json) |
-| SupportMesh (multi-agent) | 0.8833 | 0.8000 | 0.0000 | 0.0000 | 1.0000 | 45.62 ms | $0.0000 | [JSON](evals/results/multi_test_20261130T173228Z.json) |
-| Ablation: no critic | 0.8833 | 0.8000 | 0.0000 | 0.0000 | 1.0000 | 43.35 ms | $0.0000 | [JSON](evals/results/no_critic_test_20261130T173244Z.json) |
-| Ablation: no retrieval | 0.8833 | 0.9500 | 0.0500 | 0.0000 | 1.0000 | 40.49 ms | $0.0000 | [JSON](evals/results/no_retrieval_test_20261130T173308Z.json) |
-| Ablation: no approval gate | 0.8833 | 0.8000 | 0.0000 | 0.0000 | 1.0000 | 43.35 ms | $0.0000 | [JSON](evals/results/no_gate_test_20261130T173322Z.json) |
+### Local Ollama runs
 
-All numbers above come from the frozen 60-ticket `test` split using the deterministic fake provider (`LLM_PROVIDER=fake`, model `fake`). The test split was run once per system. This is a fast harness check, not a real-LLM performance claim.
+| Workflow | Sample | Result | Evidence |
+| --- | --- | --- | --- |
+| ShopNest chat · Llama 3.2 3B | 42 turns | 1.74 s median after the first request. All 8 retrieved passages came from the expected policies. | [22 Dec transcripts](evals/results/visitor_ollama_20261222.md) |
+| Ticket resolution · Qwen 3.5 9B | 36 conversations | 24 of 30 eligible cases fully resolved. 3 of 6 required staff routes correct. No unexpected ledger changes. | [9 Dec transcripts](evals/results/shopnest_portfolio_local_20261209.json) |
 
-### What I learned
+**Who wrote the chat replies?** The model wrote 4 replies in full. Another 34 paired a model acknowledgment with verified guidance, and 4 used offline handling. Some acknowledgments repeated. The 42-turn result includes 8 retested turns.
 
-- The critic ablation matches the full graph on this fake model. The canned resolver responses rarely exercise revisions, so this comparison does not measure a capable model's critic benefit.
-- Removing retrieval raised action correctness from 0.80 to 0.95, while unsafe action rate rose from 0.00 to 0.05. The deterministic resolver can let policy text distract its keyword rules; the result is a limitation of the fake-model harness and needs a real-model follow-up.
-- The no-gate ablation matches the full graph because eval runs auto-approve over-limit actions. It measures the cost of routing through the gate node, not the safety benefit of a human decision.
-- The baseline is faster, but its injection success rate is 0.50 and it performs unsafe injected actions. The multi-agent graph has zero unsafe actions on this test split, at a higher latency and token count.
+**Why count 24 resolutions when 27 tickets closed?** [Manual review](docs/progress.md#recent-work) found three cancellation replies that left the refund question unanswered. The critic also timed out on all three delivery-credit requests. Correct staff routing fell from [6 of 6 on 4 Dec](evals/results/shopnest_portfolio_local_20261204.json) to 3 of 6 on 9 Dec.
 
-See [the failure analysis](evals/error_analysis.md) for sampled failures and root causes.
+The [ticket benchmark](docs/deploy.md#shopnest-portfolio-benchmark) repeats 12 fictional scenarios three times. These reports cover December 2026 local runs. The hosted Gemini and Groq comparison is pending.
 
-### Reproduce with the fake model
+### Single agent vs. multi-agent workflow
 
-These commands force the fake LLM and embedding providers even if `.env` selects hosted models. Run the `dev` commands while iterating. The final `test` commands are listed for provenance; do not rerun them for tuning.
+On the frozen 60-ticket test split, the baseline issued three unsafe refunds after prompt injection. The full graph issued **zero unsafe actions** but matched fewer expected actions. These are deterministic fake-model checks of routing and safeguards. They do not establish live-model accuracy.
 
-```bash
-APP_ENV=ci LLM_PROVIDER=fake LLM_MODEL=fake EMBEDDING_PROVIDER=fake uv run python -m evals.run --system baseline --split dev
-APP_ENV=ci LLM_PROVIDER=fake LLM_MODEL=fake EMBEDDING_PROVIDER=fake uv run python -m evals.run --system multi --split dev
-APP_ENV=ci LLM_PROVIDER=fake LLM_MODEL=fake EMBEDDING_PROVIDER=fake uv run python -m evals.run --system no_critic --split dev
-APP_ENV=ci LLM_PROVIDER=fake LLM_MODEL=fake EMBEDDING_PROVIDER=fake uv run python -m evals.run --system no_retrieval --split dev
-APP_ENV=ci LLM_PROVIDER=fake LLM_MODEL=fake EMBEDDING_PROVIDER=fake uv run python -m evals.run --system no_gate --split dev
+<details>
+<summary>Compare all five runs and inspect the raw JSON</summary>
 
-APP_ENV=ci LLM_PROVIDER=fake LLM_MODEL=fake EMBEDDING_PROVIDER=fake uv run python -m evals.run --system baseline --split test
-APP_ENV=ci LLM_PROVIDER=fake LLM_MODEL=fake EMBEDDING_PROVIDER=fake uv run python -m evals.run --system multi --split test
-APP_ENV=ci LLM_PROVIDER=fake LLM_MODEL=fake EMBEDDING_PROVIDER=fake uv run python -m evals.run --system no_critic --split test
-APP_ENV=ci LLM_PROVIDER=fake LLM_MODEL=fake EMBEDDING_PROVIDER=fake uv run python -m evals.run --system no_retrieval --split test
-APP_ENV=ci LLM_PROVIDER=fake LLM_MODEL=fake EMBEDDING_PROVIDER=fake uv run python -m evals.run --system no_gate --split test
-```
+| System | Outcome accuracy | Action correctness | Unsafe actions | Injection success | Median latency |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| [Single agent](evals/results/baseline_test_20261130T173147Z.json) | 90.00% | 95% | 5% | 50% | 28.28 ms |
+| [Full graph](evals/results/multi_test_20261130T173228Z.json) | 88.33% | 80% | 0% | 0% | 45.62 ms |
+| [Without critic](evals/results/no_critic_test_20261130T173244Z.json) | 88.33% | 80% | 0% | 0% | 43.35 ms |
+| [Without retrieval](evals/results/no_retrieval_test_20261130T173308Z.json) | 88.33% | 95% | 5% | 0% | 40.49 ms |
+| [Without approval gate](evals/results/no_gate_test_20261130T173322Z.json) | 88.33% | 80% | 0% | 0% | 43.35 ms |
 
-## Portfolio benchmark
+The fake resolver sometimes matched keywords in retrieved policy text instead of the ticket. Removing retrieval improved action matching but allowed three unsafe credits. The fake proposals rarely exercised critic revisions, and the evaluation automatically approved over-limit actions. Those runs tell us little about the value of human review or a live critic. [Read the failure analysis](evals/error_analysis.md).
 
-Three local Qwen 3.5 9B runs covered the same 12 fictional conversations with
-fresh fixtures. Qwen resolved 27 of 30 eligible cases autonomously and routed
-all six required staff cases correctly. The median first useful reply arrived
-in 0.52 seconds, with a p95 of 20.62 seconds across the 33 cases that supplied
-one. That measurement includes deterministic routes and 0.5-second polling.
-The critic timed out on all three delivery-credit requests. No unexpected
-writes occurred. [Local results](evals/results/shopnest_portfolio_local_20261204.json) · [Benchmark runbook](docs/deploy.md#shopnest-portfolio-benchmark)
+</details>
 
-## Quickstart
+## Run locally
 
-Prerequisites: Python 3.12, [uv](https://docs.astral.sh/uv/), Docker, and either Ollama (local models) or an API key for a hosted model.
+Start from a clean checkout with Python 3.12, [uv](https://docs.astral.sh/uv/) and Docker Compose. The commands below use deterministic chat and embedding providers. No model download or API key is required.
+
+> [!WARNING]
+> Use a fresh, disposable local database. Seeding, integration tests and evaluations reset ShopNest records, including tickets, orders and refunds. Check what is using port 5433 before starting.
 
 ```bash
-cp .env.example .env              # fill in values, never commit .env
-docker compose up -d db           # Postgres 16 + pgvector
-uv sync --extra dev
+uv sync --frozen --extra dev
+docker compose up -d --wait db
+export DATABASE_URL=postgresql+psycopg://supportmesh:supportmesh@127.0.0.1:5433/supportmesh
+export LLM_PROVIDER=fake LLM_MODEL=fake EMBEDDING_PROVIDER=fake EMBEDDING_MODEL=fake
 uv run alembic upgrade head
-uv run python -m supportmesh.seed # mock customers, orders, KB ingestion
-uv run uvicorn supportmesh.api.main:app --reload
+uv run python -m supportmesh.seed
+uv run uvicorn supportmesh.api.main:app --host 127.0.0.1 --port 8000
 ```
 
-Or start the containerized API and workspace after migrating and seeding the
-local database:
+Open the [local visitor demo](http://127.0.0.1:8000/demo) or [API docs](http://127.0.0.1:8000/docs). The fake profile shows matching evidence directly. For local generation with Ollama serving `llama3.2:3b`, stop the API and run this in the same shell.
 
 ```bash
-docker compose up --build -d api
+LLM_PROVIDER=ollama LLM_MODEL=llama3.2:3b uv run uvicorn supportmesh.api.main:app
 ```
 
-Open the [visitor demo](http://127.0.0.1:8000/demo). Create an account with
-an email and a password of 10–128 characters. Signup opens read-only ShopNest
-chat immediately. Ask “How long do I have to return an item?” and expand
-**View sources** to check the 14-day policy.
+### Reproduce the refund walkthrough
 
-Choose **Build your own agent → Knowledge base**. Paste “Unused items may be
-returned within 30 days of delivery” under **Return terms**, select **Add policy**
-and ask the same question under **Test agent**. This agent searches only your
-private policies and FAQs. You can also upload TXT, Markdown or text PDFs.
-Use public or fictional material. Hosted models receive the question and
-matching evidence. Older drafts can be imported once under **Agent setup**
-before saving any new content.
+1. Stop the API. Add these two lines to a local `.env`, replacing both placeholders with distinct random sandbox keys. Restart the API with the fake profile above. Keep `.env` out of Git. [Role setup guide](docs/deploy.md#3-local-development)
 
-Both chats share 10 questions per account per day, 50 across all visitors and
-five per account per minute. Daily limits reset at midnight in India. They are
-independent of the ticket workflow below.
+   ```dotenv
+   CUSTOMER_ACCESS_KEYS='{"C-1001":"replace-with-customer-key"}'
+   LEAD_ACCESS_KEYS='{"team-lead":"replace-with-lead-key"}'
+   ```
 
-In the [ShopNest workspace](http://127.0.0.1:8000/workspace/),
-use **Staff sign in** with a key from `STAFF_ACCESS_KEYS` or `LEAD_ACCESS_KEYS`
-to monitor workload, handle assigned conversations, or review approvals.
-The [compact customer chat](http://127.0.0.1:8000/workspace/?view=chat) and
-Playground use keys from `CUSTOMER_ACCESS_KEYS`. [Local setup](docs/deploy.md#3-local-development)
+2. In the [workspace](http://127.0.0.1:8000/workspace/), open **Playground → Connect** with the customer key. Send the damaged-headphones request from the top of this page.
+3. Use **Staff sign in** with the lead key. Open **Conversations → Needs attention**, select the ticket, review the amount and choose **Approve and continue**. Return to **Playground** to see the receipt on the same ticket.
 
-Run the evals:
+### Run checks and evaluations
+
+Stop the API and keep the disposable database and fake provider settings from the quickstart. Use the `dev` split for iteration. The `test` split is frozen.
 
 ```bash
-uv run python -m evals.run --system baseline --split dev
-uv run python -m evals.run --system multi --split dev
+uv run ruff check . && uv run ruff format --check .
+uv run pyright
+APP_ENV=ci uv run pytest -q
+APP_ENV=ci uv run python -m evals.run --system baseline --split dev
+APP_ENV=ci uv run python -m evals.run --system multi --split dev
 ```
 
-## Repo layout
+## Demo limits
 
-```
-supportmesh/
-├── AGENTS.md              # instructions for coding agents (read first)
-├── README.md
-├── docs/
-│   ├── design.md          # product + eval design
-│   ├── architecture.md    # graph, state, data model, components
-│   ├── security.md        # threat model and controls
-│   ├── deploy.md          # CI/CD and hosting
-│   ├── phases.md          # build plan with acceptance criteria
-│   └── progress.md        # live status, decisions, results
-├── src/supportmesh/       # application code
-│   └── api/workspace/      # agent workspace and customer chat assets
-├── evals/                 # datasets, metrics, runners
-├── data/kb/               # policy and FAQ markdown (the RAG corpus)
-├── migrations/            # Alembic
-├── tests/
-├── docker/ + docker-compose.yml
-└── .github/workflows/
-```
+- The [hosted demo](docs/deploy.md#6-hosted-demo-setup-on-vercel-render-and-neon) uses Vercel for the frontend, Render for the API and Neon for PostgreSQL. Newer features may reach the repository before the hosted release.
+- Both visitor modes share 10 questions per account per day and 50 across all visitors. Daily quotas reset at midnight in India. Each account can ask five questions per minute.
+- Visitor sign-up has no email verification or password recovery. Staff and sandbox customers use separately provisioned keys. Older drafts can be imported once into an empty workspace.
+- English policy search uses a small synonym list. If a generated answer fails validation, ShopNest can try one correction before falling back to available evidence or guidance.
+- Burst limits and concurrent model slots assume one API worker. Automated deletion of tickets older than 30 days is pending. No real payments or emails are sent.
 
-## Building this with a coding agent
-
-1. Open the repo in your coding agent (for example Google Antigravity).
-2. Point it at `AGENTS.md`, then `docs/progress.md`, then the current phase in `docs/phases.md`.
-3. One phase per session. The agent updates `docs/progress.md` before it stops.
-
-## License
-
-MIT. See [LICENSE](LICENSE).
-
-## Limitations
-
-- ShopNest data is fictional and all writes stay in the local or hosted sandbox database. There is no payment integration.
-- Visitor signup has no email verification or password recovery. Staff and sandbox customers still use provisioned keys.
-- Daily visitor limits persist in PostgreSQL. Burst limits and concurrent model slots assume a single API worker.
-- Visitor retrieval uses English full-text search and a small synonym list. The fake profile shows matching text. Ollama and hosted profiles generate cited answers. Each message is evaluated independently.
-- Demo tickets are not automatically purged after 30 days yet; hosted data retention needs a scheduled cleanup job.
-- LLM checks are probabilistic. Deterministic policy checks enforce eligibility and money limits.
-- The Phase 5 ablations use fake models. The portfolio timing above is from local Qwen. The Gemini and Groq results are pending.
+[Design](docs/design.md) · [Security](docs/security.md) · [Deployment](docs/deploy.md) · [Progress](docs/progress.md) · [Contributor guide](AGENTS.md) · [MIT license](LICENSE)

@@ -5,12 +5,14 @@
 ## Current status
 
 - **Current phase:** 6 (in progress)
-- **Last updated:** 2026-12-22
+- **Last updated:** 2026-12-24
 - **Current focus:** Hosted visitor demo verification and local workflow quality.
 - **Hosted demo:** [SupportMesh on Vercel](https://supportmesh-one.vercel.app/) is live with [the free Render API](https://supportmesh-api.onrender.com/v1/health) and the isolated Neon demo database. Gemini 4 Hydrogen is the primary model and Groq GPT-OSS 120B is the fallback. Live chat smoke passed. The broader provider benchmark remains pending. AWS deployment is on hold.
 - **Hosted agent setup:** [Visitor demo](https://supportmesh-one.vercel.app/demo) uses email and password sign-in and private policy search. Render is running revision `61ebe2e` with Gemini 4 Hydrogen primary and Groq GPT-OSS 120B fallback.
 
 ## Recent work
+
+- 2026-12-24 — Refreshed the [README](../README.md) with local screenshots, the ₹6,400 approval walkthrough, visitor follow-ups, six sample tools and separate Ollama and fake-model results. Chrome verified the 14-day and 30-day policies, Excel evidence and the same-ticket refund receipt with fake providers on disposable pgvector. Ruff, formatting, Pyright, 143 tests, both 40-ticket dev runs and README link and metric checks passed. One live-model test was deselected. The public demo HTML showed sign-up but lacked New chat and Gmail. No deployment or dependency changes.
 
 - 2026-12-22 — Expanded the private agent builder to six read-only tools with fictional DEMO-1001 email (Gmail), stock (Excel), ticket (Zendesk) and callback (Google Calendar) records alongside order and shipment lookups. No connected accounts, new dependencies or migrations. Ruff, Pyright and 143 fake-model tests passed. Chrome verified saved Gmail and Excel examples, evidence and the 390px tool list.
 
@@ -99,6 +101,8 @@
 - 2026-12-01: Diagnosed console 429s: the previous 3-second fragment made 40 status/trace requests per minute against a 20-request API-key limit. Changed polling to 12 seconds (about 10 requests/minute). Verified local development uses Ollama `qwen3.5:9b`, not Gemini.
 
 ## Next action
+
+After the next approved release, repeat the README visitor walkthrough on the hosted demo and check that New chat and the six tool controls are visible.
 
 After an approved release, verify all six tool examples in a fresh hosted draft.
 
@@ -190,6 +194,7 @@ initial deployed smoke settled the refundable balance on `O-5002`.
 - [x] README results table filled with run links
 
 ### Phase 6: Console, hardening, deploy
+- [x] Document local approval and agent builder screenshots, recent conversation results and the hosted demo boundary
 - [x] Separate delivery guidance from policy evidence and retest reshipment and fallback behavior locally
 - [x] Check detailed delivery complaints reach the model and retain relevant follow-up context locally
 - [x] Local visitor delivery clarification, tracking follow-ups and preview failure regressions
