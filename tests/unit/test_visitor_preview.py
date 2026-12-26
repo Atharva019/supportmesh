@@ -12,6 +12,29 @@ from supportmesh.config import Settings
 from supportmesh.kb.visitor_search import Citation
 
 
+@pytest.mark.parametrize("question", ["hi", "Hello!", "HEY there 👋", "Good morning."])
+async def test_standalone_greeting_needs_no_evidence(question: str) -> None:
+    settings = Settings(llm_provider="fake", llm_model="fake")
+    result = await answer_preview(DraftContent(), question, settings, [])
+    assert result.reply.startswith(("Hi", "Hello")) and "help" in result.reply
+    assert result.mode == "offline"
+    assert not (result.sources or result.citations or result.tools_used)
+
+
+async def test_greeting_keeps_the_order_for_follow_ups() -> None:
+    settings = Settings(llm_provider="fake", llm_model="fake")
+    draft = DraftContent(tools={"get_shipment_status"})
+    question = "Hi, track DEMO-1001"
+    result = await answer_preview(draft, question, settings, [])
+    assert result.tools_used == ["get_shipment_status"]
+    history = [
+        Exchange(question=question, reply=result.reply),
+        Exchange(question="Hello", reply="Hi! How can I help?"),
+    ]
+    ctx = conversation("Any update?", history)
+    assert ctx.delivery and ctx.order == "DEMO-1001"
+
+
 @pytest.mark.parametrize("source_id", [1, 99])
 async def test_bounded_cited_fallback(monkeypatch: pytest.MonkeyPatch, source_id: int) -> None:
     calls: list[str] = []

@@ -8,7 +8,7 @@ from typing import Annotated, Literal
 from langchain_core.messages import HumanMessage, SystemMessage
 from pydantic import BaseModel, Field, StringConstraints
 
-from supportmesh.agents.visitor_context import Conversation, conversation
+from supportmesh.agents.visitor_context import GREETING, Conversation, conversation
 from supportmesh.config import Settings
 from supportmesh.kb.visitor_search import Citation, conflicting_windows
 from supportmesh.llm import get_chat_model
@@ -258,6 +258,8 @@ async def answer_preview(
     earlier_exchange: str = "",
 ) -> PreviewResult:
     """Keep visitor history separate from evidence and sample tools."""
+    if GREETING.fullmatch(question):
+        return PreviewResult(reply="Hi! How can I help you today?", mode="offline")
     ctx = context or conversation(question, [])
     prior = (
         json.dumps([t.model_dump() for t in ctx.history], ensure_ascii=False)

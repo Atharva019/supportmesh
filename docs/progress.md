@@ -5,12 +5,14 @@
 ## Current status
 
 - **Current phase:** 6 (in progress)
-- **Last updated:** 2026-12-24
+- **Last updated:** 2026-12-26
 - **Current focus:** Hosted visitor demo verification and local workflow quality.
 - **Hosted demo:** [SupportMesh on Vercel](https://supportmesh-one.vercel.app/) is live with [the free Render API](https://supportmesh-api.onrender.com/v1/health) and the isolated Neon demo database. Gemini 4 Hydrogen is the primary model and Groq GPT-OSS 120B is the fallback. Live chat smoke passed. The broader provider benchmark remains pending. AWS deployment is on hold.
 - **Hosted agent setup:** [Visitor demo](https://supportmesh-one.vercel.app/demo) uses email and password sign-in and private policy search. Render is running revision `61ebe2e` with Gemini 4 Hydrogen primary and Groq GPT-OSS 120B fallback.
 
 ## Recent work
+
+- 2026-12-26 — ShopNest and configured draft previews now greet visitors without a model call. Local Ollama `llama3.2:3b` retained DEMO-1001 across “Hello!” and “Any update?”. Two tracking turns produced one prompt cache miss and one hit. Chat responses used `private, no-store`. Draft settings and quotas survived sign-out and sign-in on disposable pgvector. Ruff, formatting, Pyright, 152 default tests and desktop/mobile Chrome passed. One live-model test was deselected. Package versions unchanged. Local only.
 
 - 2026-12-24 — Refreshed the [README](../README.md) with local screenshots, the ₹6,400 approval walkthrough, visitor follow-ups, six sample tools and separate Ollama and fake-model results. Chrome verified the 14-day and 30-day policies, Excel evidence and the same-ticket refund receipt with fake providers on disposable pgvector. Ruff, formatting, Pyright, 143 tests, both 40-ticket dev runs and README link and metric checks passed. One live-model test was deselected. The public demo HTML showed sign-up but lacked New chat and Gmail. No deployment or dependency changes.
 
@@ -102,6 +104,8 @@
 
 ## Next action
 
+Check standalone greetings and order follow-ups during the next approved hosted smoke test. Review repeated shipment details in local model replies.
+
 After the next approved release, repeat the README visitor walkthrough on the hosted demo and check that New chat and the six tool controls are visible.
 
 After an approved release, verify all six tool examples in a fresh hosted draft.
@@ -142,6 +146,7 @@ initial deployed smoke settled the refundable balance on `O-5002`.
 
 ## Phase checklist
 
+- [x] Verify visitor greetings, follow-up context, prompt caching and chat resets locally
 - [x] Phase 6 visitor authentication, policy retrieval and shared quota checks on local fixtures
 - [x] Hosted visitor release
 - [ ] Broader hosted provider qualification
@@ -231,6 +236,7 @@ initial deployed smoke settled the refundable balance on `O-5002`.
 | 2026-12-01 | Phase 6 hosting target is Render + Neon, using free plans | Selected by the human; deployment remains opt-in via Render secrets and no paid provider is configured |
 | 2026-12-01 | Render demo defaults to fake LLM and embeddings with a 50-ticket daily cap | Avoids paid model calls until the human selects a provider and configures a spend limit |
 | 2026-12-09 | Serve the frontend from FastAPI on the same origin as the ticket APIs | Replaces the separate console services with one runtime and keeps browser access scoped by the existing credentials |
+| 2026-12-26 | Match only standalone greetings and ignore them when rebuilding the active topic | Preserve support questions and follow-ups within the four-exchange window. Existing quotas still apply. |
 
 Seeded decisions awaiting human input (see `docs/design.md` §10): default model for local dev, hosted model if desired, embedding model, and MCP stretch in or out. Hosting choice A is resolved.
 

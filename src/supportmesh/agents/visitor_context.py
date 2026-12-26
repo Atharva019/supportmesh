@@ -30,6 +30,9 @@ class Conversation(BaseModel):
     advice: str = ""
 
 
+GREETING = re.compile(
+    r"\W*(?:(?:hi|hello|hey)(?:\s+there)?|good\s+(?:morning|afternoon|evening))\W*", re.I
+)
 _ORDER = re.compile(r"\b(?:demo-\d+|o-\d+|order\s+#?\d+)\b", re.I)
 _SENDER = re.compile(
     r"\b(?:back to (?:the )?sender|return(?:ing|ed)? to (?:the )?sender|rto|resend|reship\w*)\b",
@@ -84,6 +87,8 @@ def _topics(text: str) -> tuple[bool, set[str]]:
 def conversation(question: str, history: list[Exchange]) -> Conversation:
     active = Conversation()
     for index, text in enumerate([*(t.question for t in history), question]):
+        if index < len(history) and GREETING.fullmatch(text):
+            continue
         delivery, docs = _topics(text)
         ref = _ORDER.search(text)
         order = ref[0].upper() if ref else ""
